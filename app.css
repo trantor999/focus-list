@@ -66,14 +66,15 @@ li{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);min-
 .tick{flex:none;width:44px;padding:0;display:grid;place-items:center}
 .tick i{width:24px;height:24px;border:2px solid var(--ink);border-radius:50%;background:var(--c);display:grid;place-items:center;color:var(--dark);font:800 15px/1 sans-serif}
 .tick:hover i{box-shadow:0 0 0 3px var(--line)}
-.row{flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 16px;text-align:left;padding:10px 4px}
-.row>span:first-child{flex:1 1 220px;overflow-wrap:anywhere;font-weight:500}
+.row{cursor:pointer;flex:1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 16px;text-align:left;padding:10px 4px}
+.ttl{min-height:36px;padding:0;text-align:left;flex:1 1 220px;overflow-wrap:anywhere;font-weight:500}
 .note{display:block;color:var(--soft);font-size:14px;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tags{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;font-size:14px}
 .tags em{font-style:normal;padding:2px 8px;border-radius:4px;background:var(--c);color:var(--dark);overflow-wrap:anywhere}
-.u{padding:1px 8px;border-radius:4px;border:1px solid var(--ink)}.u.urgent{background:var(--ink);color:var(--bg);font-weight:700}
+.u{position:relative;min-height:30px;padding:2px 11px;border-radius:15px;border:1px solid var(--ink)}.u::after{content:"";position:absolute;inset:-7px -5px}.u.later{border-color:var(--line);color:var(--soft)}
+#um{position:fixed;z-index:4;min-width:150px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px;box-shadow:0 8px 30px #0005}#um button{display:block;width:100%;text-align:left}#um button:hover{background:var(--field)}#um [aria-checked=true]{font-weight:800}#um [aria-checked=true]::after{content:"✓";float:right}#um button:last-child{border-top:1px solid var(--line);border-radius:0 0 6px 6px;font-weight:700}.u.urgent{background:var(--ink);color:var(--bg);font-weight:700}
 .late{color:var(--red);font-weight:700}
-.done .row>span:first-child{text-decoration:line-through;color:var(--soft)}
+.done .ttl{text-decoration:line-through;color:var(--soft)}
 .empty{padding:36px 0;max-width:60ch}.empty b{font-size:24px;display:block;margin-bottom:6px}
 #more{margin:22px 0 90px;border:1px solid var(--line)}
 #status{background:#ffd6e0;color:var(--dark);padding:10px 0}

@@ -24,7 +24,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
   async function device() { const c = await b.newContext({ viewport: { width: 390, height: 844 } }), p = await c.newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message)); p.on('console', m => /Content Security/.test(m.text()) && errs.push(m.text())); await c.route('https://api.github.com/**', api); await p.goto(url); return { c, p }; }
   const join = async (d, repo, key) => { await d.p.fill('#s-repo', repo); await d.p.fill('#s-key', key); await d.p.click('#s-go'); await d.p.waitForFunction(() => !document.querySelector('#s-go').disabled); return (await d.p.isVisible('#s-err')) ? d.p.locator('#s-err').innerText() : ''; };
   const settle = d => d.p.evaluate(async () => { for (let i = 0; i < 40; i++) { await FocusStore.sync(); if (!FocusStore.unsaved()) return; await new Promise(r => setTimeout(r, 200)); } throw Error('did not settle: ' + JSON.stringify(FocusStore.state())); });
-  const list = d => d.p.$$eval('#list .row>span:first-child', x => x.map(e => e.firstChild.data).sort());
+  const list = d => d.p.$$eval('#list .ttl', x => x.map(e => e.firstChild.data).sort());
   const add = async (d, t) => { await d.p.fill('#title', t); await d.p.press('#title', 'Enter'); };
   const ok = m => console.log('ok  ' + m);
 

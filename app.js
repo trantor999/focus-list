@@ -4,7 +4,10 @@ const COLORS=[['Green','#1db57c'],['Pink','#ffc9d6'],['Yellow','#ffd84a'],['Blue
 const BASE={bizdev:{name:'Business development',color:0,goal:3,created:1},delivery:{name:'Delivery',color:3,goal:0,created:2},personal:{name:'Personal',color:1,goal:0,created:3}};
 const isKind=id=>id=='bizdev'||id=='delivery',mine=t=>t.area=='personal',has=(id,t)=>isKind(id)?t.kind==id:t.area==id;
 /* a work task has a client in area and a type in kind; early tasks used area 'bizdev' with no client */
-const norm=t=>t.area=='personal'?{...t,kind:''}:t.area=='bizdev'?{...t,area:'',kind:'bizdev'}:{...t,area:t.area||'',kind:isKind(t.kind)?t.kind:'delivery'};
+const norm=t=>urgentToday(sort(t));
+/* an urgent task with no date counts as due today, every day, until it is done or given a date */
+const urgentToday=t=>t.urgency=='urgent'&&!t.done&&(!t.due||t.auto)?{...t,due:plus(0),auto:true}:t;
+const sort=t=>t.area=='personal'?{...t,kind:''}:t.area=='bizdev'?{...t,area:'',kind:'bizdev'}:{...t,area:t.area||'',kind:isKind(t.kind)?t.kind:'delivery'};
 const RANK={urgent:0,soon:1,later:2},LAB={urgent:'Urgent',soon:'Soon',later:'Later'};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const plus=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
@@ -37,7 +40,7 @@ function save(c,id,op,data){
     say(e?.code=='quota_exceeded'?'Storage is full. Delete some finished tasks.':'That change couldn’t be saved. Try again.');return false}};
   return chains[k]=(chains[k]||Promise.resolve()).then(run)}
 const newId=p=>p+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const strip=({id,...r})=>r;
+const strip=({id,auto,...r})=>auto?{...r,due:''}:r;
 function say(m,u){undo=u||null;$('toast').firstElementChild.textContent=m;$('toast').lastElementChild.hidden=!u;$('toast').hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>$('toast').hidden=true,7000)}
 
 /* typed shortcuts: #client !urgent @fri */
@@ -53,8 +56,9 @@ function parse(s){
   eat(/(^|\s)@(today|tomorrow|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)(?=\s|$)/gi,w=>{w=w.toLowerCase();if(w=='today')return o.due=plus(0);if(w=='tomorrow')return o.due=plus(1);const i=['sun','mon','tue','wed','thu','fri','sat'].indexOf(w.slice(0,3));return o.due=plus((i-new Date().getDay()+7)%7||7)});
   o.title=s.replace(/\s+/g,' ').trim();return o}
 function hint(){const v=$('title').value;
-  if(!/(^|\s)[#!@]\S/.test(v)){$('hint').textContent=world()=='personal'?'Shortcuts while typing: !urgent, @fri':'Shortcuts while typing: #client, #bd or #delivery, !urgent, @fri';return}
-  const p=parse(v);$('hint').textContent=`${p.fresh?'New client '+p.fresh:p.area?area(p.area).name:'No client chosen'}, ${p.area=='personal'&&!p.fresh?'':area(p.kind).name.toLowerCase()+', '}${LAB[p.urgency].toLowerCase()}${p.due?', due '+local(p.due).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):''}: ${p.title||'…'}`}
+  if(!/(^|\s)[#!@]\S/.test(v)){if($('urg').value=='urgent'&&!$('due').value){$('hint').textContent='Urgent tasks count as due today unless you pick a date.';return}
+    $('hint').textContent=world()=='personal'?'Shortcuts while typing: !urgent, @fri':'Shortcuts while typing: #client, #bd or #delivery, !urgent, @fri';return}
+  const p=parse(v);$('hint').textContent=`${p.fresh?'New client '+p.fresh:p.area?area(p.area).name:'No client chosen'}, ${p.area=='personal'&&!p.fresh?'':area(p.kind).name.toLowerCase()+', '}${LAB[p.urgency].toLowerCase()}${p.urgency=='urgent'&&!p.due?', due today':p.due?', due '+local(p.due).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):''}: ${p.title||'…'}`}
 function addArea(name,color,goal){
   const old=Object.keys(raw).map(area).find(a=>a.archived&&slug(a.name)==slug(name)),id=old?.id||newId('c');
   if(color==null){const used=areas().map(a=>a.color);color=COLORS.findIndex((_,i)=>!used.includes(i));if(color<0)color=2+used.length%6}
@@ -120,7 +124,7 @@ function drawHero(){
 <h2>${esc(a.name)}</h2>${t?`<p class="now">${esc(t.title)}</p><div>${[!me&&esc(isKind(focus)?clientName(t):kindName(t)),LAB[t.urgency],t.due&&dueIs(t)].filter(Boolean).join(', ')}</div>${t.notes?`<p style="white-space:pre-wrap;max-width:65ch;overflow-wrap:anywhere">${esc(t.notes)}</p>`:''}
 <div class="acts"><button class="main" data-k="fin" data-tick="${esc(t.id)}">Mark done</button>${s.o.length>1?`<button class="edge" data-k="skip" data-skip="${esc(t.id)}">Skip for now</button>`:''}<button class="edge" data-k="hedit" data-edit="${esc(t.id)}">Edit</button></div>`:`<p class="now">Nothing open here</p><p>Add the next step below to keep this moving.</p>`}
 <div class="foot"><div class="clock"><output id="clock">${clock()}</output><button class="edge" data-k="timer" data-timer>${timer.end?'Pause':secs()<1500&&secs()?'Resume':'Start timer'}</button>${timer.end||secs()<1500?'<button data-k="reset" data-reset>Reset</button>':''}</div><div>${pips(a,s.wk)}<div><small>${lastText(s)}</small></div></div></div>${quiet.length?`<p style="margin:20px 0 0"><b>No next step yet for:</b> ${esc(quiet.join(', '))}</p>`:''}</div>`}
-const rowHtml=t=>`<li class="${t.done?'done':''}" style="--c:${col(t)}"><button class="tick" data-k="t-${esc(t.id)}" data-tick="${esc(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${esc(t.title)}"><i>${t.done?'✓':''}</i></button><button class="row" data-k="e-${esc(t.id)}" data-edit="${esc(t.id)}"><span>${esc(t.title)}${t.notes?`<span class="note">${esc(t.notes)}</span>`:''}</span><span class="tags">${t.due&&!t.done?`<span class="${gap(t.due)<0?'late':''}">${dueText(t.due)}</span>`:''}${t.done?`<span>${new Date(t.done).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span>`:t.urgency!='later'?`<span class="u ${t.urgency=='urgent'?'urgent':''}">${LAB[t.urgency]||'Soon'}</span>`:''}${mine(t)||isKind(focus)?'':`<span>${esc(kindName(t))}</span>`}${world()=='personal'||focus&&!isKind(focus)?'':t.area?`<em>${esc(clientName(t))}</em>`:'<span class="late">No client</span>'}</span></button>${focus&&!t.done&&queue()[0]?.id!=t.id?`<button data-k="p-${esc(t.id)}" data-pin="${esc(t.id)}">Do next</button>`:''}</li>`;
+const rowHtml=t=>`<li class="${t.done?'done':''}" style="--c:${col(t)}"><button class="tick" data-k="t-${esc(t.id)}" data-tick="${esc(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${esc(t.title)}"><i>${t.done?'✓':''}</i></button><div class="row" data-edit="${esc(t.id)}"><button class="ttl" data-k="e-${esc(t.id)}" data-edit="${esc(t.id)}">${esc(t.title)}${t.notes?`<span class="note">${esc(t.notes)}</span>`:''}</button><span class="tags">${t.due&&!t.done?`<span class="${gap(t.due)<0?'late':''}">${dueText(t.due)}</span>`:''}${t.done?`<span>${new Date(t.done).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span>`:`<button class="u ${LAB[t.urgency]?t.urgency:'soon'}" data-k="u-${esc(t.id)}" data-urg="${esc(t.id)}" aria-haspopup="menu" aria-label="Urgency: ${LAB[t.urgency]||'Soon'}. Change">${LAB[t.urgency]||'Soon'}</button>`}${mine(t)||isKind(focus)?'':`<span>${esc(kindName(t))}</span>`}${world()=='personal'||focus&&!isKind(focus)?'':t.area?`<em>${esc(clientName(t))}</em>`:'<span class="late">No client</span>'}</span></button>${focus&&!t.done&&queue()[0]?.id!=t.id?`<button data-k="p-${esc(t.id)}" data-pin="${esc(t.id)}">Do next</button>`:''}</li>`;
 function drawList(){
   const q=$('q').value.trim().toLowerCase(),fu=$('fu').value,fk=$('fk').hidden?'':$('fk').value;let g=$('group').value;if(g=='area'&&focus&&!isKind(focus)||g=='kind'&&isKind(focus))g='urgency';
   const pass=t=>(focus?has(focus,t):inLens(t))&&(!fk||t.kind==fk)&&(!fu||t.urgency==fu)&&(!q||(t.title+' '+(t.notes||'')+' '+clientName(t)+' '+kindName(t)).toLowerCase().includes(q));
@@ -180,15 +184,27 @@ function route(){const m=/^#focus-(.+)$/.exec(location.hash),was=focus;focus=m?m
 const goTo=id=>{location.hash=id=='events'?id:id?'focus-'+id:'all';scrollTo(0,0)};
 
 /* actions */
+/* urgency menu */
+let menuFor=null,menuY=0;
+function openMenu(b){const t=tasks.find(t=>t.id==b.dataset.urg);if(!t)return;menuFor=t.id;menuY=scrollY;const m=$('um');
+  m.innerHTML=Object.keys(LAB).map(u=>`<button role="menuitemradio" aria-checked="${(LAB[t.urgency]?t.urgency:'soon')==u}" data-set2="${u}">${LAB[u]}</button>`).join('')+'<button role="menuitem" data-set2="done">Done</button>';
+  m.hidden=false;const r=b.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=(r.bottom+h+8>innerHeight?Math.max(8,r.top-h-6):r.bottom+6)+'px';
+  (m.querySelector('[aria-checked=true]')||m.firstChild).focus({preventScroll:true})}
+function closeMenu(back){if(!menuFor)return;const id=menuFor;menuFor=null;$('um').hidden=true;if(back)document.querySelector(`[data-k="u-${CSS.escape(id)}"]`)?.focus({preventScroll:true})}
+function pickUrgency(u){const id=menuFor,t=tasks.find(t=>t.id==id);closeMenu(true);if(!t)return;if(u=='done')return toggle(id);const was=t.urgency;if(u==was)return;
+  save(T,id,'update',{urgency:u}).then(ok=>ok&&say(LAB[u]+': '+t.title.slice(0,60),()=>save(T,id,'update',{urgency:was})))}
+addEventListener('click',e=>{if(menuFor&&!$('um').contains(e.target)){e.stopPropagation();e.preventDefault();closeMenu(true)}},true);
+addEventListener('scroll',()=>Math.abs(scrollY-menuY)>40&&closeMenu(),{passive:true});addEventListener('resize',()=>closeMenu());
+$('um').onkeydown=e=>{const o=[...$('um').children],i=o.indexOf(document.activeElement);if(e.key=='ArrowDown'||e.key=='ArrowUp'){e.preventDefault();o[(i+(e.key=='ArrowDown'?1:-1)+o.length)%o.length].focus()}else if(e.key=='Escape'||e.key=='Tab'){e.preventDefault();e.stopPropagation();closeMenu(true)}};
 function toggle(id){const t=tasks.find(t=>t.id==id);if(!t)return;const was=t.done||0,now=was?0:Date.now();
   save(T,id,'update',{done:now}).then(ok=>ok&&now&&say('Finished: '+t.title.slice(0,60),()=>save(T,id,'update',{done:was})))}
-function openTask(id,v){const t=tasks.find(t=>t.id==id);if(!t&&!v)return;editing=id;v??=[t.title,t.area,t.urgency,t.due||'',t.notes||'',t.kind||pref.get('kind','bizdev')];
+function openTask(id,v){const t=tasks.find(t=>t.id==id);if(!t&&!v)return;editing=id;v??=[t.title,t.area,t.urgency,t.auto?'':t.due||'',t.notes||'',t.kind||pref.get('kind','bizdev')];
   fill($('e-area'),v[1]);['title','area','urg','due','notes','kind'].forEach((k,i)=>{if(k!='area'&&v[i]!=null)$('e-'+k).value=v[i]});kinds();$('td').showModal()}
 $('sw').innerHTML=COLORS.map(([l,c],i)=>`<label><input type="radio" name="col" id="col-${i}" value="${i}" aria-label="${l}" style="--c:${c}"></label>`).join('');
 function openArea(id,v){areaEdit=id;areaFor=null;const used=areas().map(a=>a.color),free=COLORS.findIndex((_,i)=>!used.includes(i)),a=id?area(id):{name:'',goal:0,color:free<0?2:free};v??=[a.name,a.goal,a.color];
   $('adh').textContent=id?'Edit '+a.name:'Add a client';$('a-name').value=v[0];$('a-goal').value=v[1];$('col-'+v[2]).checked=true;$('a-err').hidden=true;$('a-del').hidden=!id||id in BASE;$('ad').showModal()}
-document.addEventListener('click',e=>{const b=e.target.closest('button,[data-dot],[data-go]');if(!b)return;const d=b.dataset;
-  if(d.go)goTo(d.go);else if(d.dot){sel=d.dot;drawRadar();document.querySelector(`[data-k="d-${CSS.escape(sel)}"]`)?.focus({preventScroll:true})}else if(d.focus){const t=tasks.find(t=>t.id==d.focus);if(t){goTo(mine(t)?'personal':t.area||t.kind);route();pin=t.id;draw()}}else if('back'in d)goTo();else if(d.set)openArea(d.set);else if('new'in d)openArea(null);
+document.addEventListener('click',e=>{const b=e.target.closest('button,[data-dot],[data-go],[data-edit]');if(!b)return;const d=b.dataset;
+  if(d.urg)openMenu(b);else if(d.set2)pickUrgency(d.set2);else if(d.go)goTo(d.go);else if(d.dot){sel=d.dot;drawRadar();document.querySelector(`[data-k="d-${CSS.escape(sel)}"]`)?.focus({preventScroll:true})}else if(d.focus){const t=tasks.find(t=>t.id==d.focus);if(t){goTo(mine(t)?'personal':t.area||t.kind);route();pin=t.id;draw()}}else if('back'in d)goTo();else if(d.set)openArea(d.set);else if('new'in d)openArea(null);
   else if(d.tick)toggle(d.tick);else if(d.edit)openTask(d.edit);
   else if(d.skip){pin=null;skipped=skipped.filter(i=>i!=d.skip).concat(d.skip);draw()}
   else if(d.pin){pin=d.pin;draw();scrollTo({top:0})}
@@ -235,7 +251,7 @@ addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&e.target.closest
 addEventListener('hashchange',route);
 $('kind').onchange=()=>{if(!isKind(focus))pref.set('kind',$('kind').value);hint()};$('fk').onchange=drawList;$('kind').value=pref.get('kind','bizdev');
 let day=plus(0);
-setInterval(()=>{if(timer.end&&secs()==0){timer={left:1500,end:0};pref.set('timer',timer);say('25 minutes done. Take a break.');draw()}else if(timer.end&&$('clock'))$('clock').textContent=clock();if(day!=plus(0)){day=plus(0);draw()}},1000);
+setInterval(()=>{if(timer.end&&secs()==0){timer={left:1500,end:0};pref.set('timer',timer);say('25 minutes done. Take a break.');draw()}else if(timer.end&&$('clock'))$('clock').textContent=clock();if(day!=plus(0)){day=plus(0);tasks=tasks.map(urgentToday);draw()}},1000);
 
 /* connect, then draw from the copy on this device while GitHub answers */
 const note=m=>{$('status').hidden=!m;$('status').firstElementChild.textContent=m||''},S=FocusStore;
