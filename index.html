@@ -32,9 +32,7 @@
 <select id="urg" aria-label="Urgency"><option value="urgent">Urgent</option><option value="soon" selected>Soon</option><option value="later">Later</option></select>
 <input id="due" type="date" aria-label="Due date"><button class="solid">Add task</button></form>
 <p id="hint" aria-live="polite"></p>
-<div class="tools"><input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
-<select id="fk" aria-label="Filter by type of work"><option value="">Any type</option><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
-<select id="fu" aria-label="Filter by urgency"><option value="">Any urgency</option><option value="urgent">Urgent only</option><option value="soon">Soon only</option><option value="later">Later only</option></select>
+<div class="tools"><select id="fk" aria-label="Filter by type of work"><option value="">Any type</option><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
 <select id="group" aria-label="Group by"><option value="urgency">Group by urgency</option><option value="due">Group by due date</option><option value="area">Group by client</option><option value="kind">Group by type</option></select></div>
 <div id="list"></div><button id="more" hidden></button>
 </main>
