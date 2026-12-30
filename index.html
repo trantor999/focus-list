@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Focus list</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; manifest-src 'self'; worker-src 'self'; connect-src 'self' https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)"><meta name="theme-color" content="#0c1210" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Focus list">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="app.css"></head><body>
+<div id="status" role="status"><div class="wrap">Loading your tasks…</div></div>
+<section id="setup" class="wrap" hidden><h1>Focus list</h1>
+<p id="s-why">Connect this device to your private data on GitHub. You do this once on each device.</p>
+<ol><li><b>On an iPhone, add the icon first.</b> In Safari tap Share, then Add to Home Screen. Open Focus list from that icon and carry on there, because the icon keeps its own copy of the key.</li>
+<li><a id="s-link" target="_blank" rel="noopener">Create a key on GitHub</a>. Under Repository access choose <b>Only select repositories</b> and pick your data repository. Under Permissions, <b>Contents</b> must say <b>Read and write</b>. Then tap Generate token and copy it.</li>
+<li>Paste the key here.</li></ol>
+<form id="s-form"><label>Data repository<input id="s-repo" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+<label>Key<input id="s-key" name="password" type="password" autocomplete="current-password" required></label>
+<p class="err" id="s-err" role="alert" hidden></p><button class="solid" id="s-go">Connect</button></form>
+<p class="fine">The key stays on this device and is only sent to GitHub. It can open that one repository and nothing else.</p></section>
+<div id="app"><div id="overview"><header class="wrap"><h1>Focus list</h1>
+<div class="seg" role="group" aria-label="Show" id="lens"><button data-l="all">Everything</button><button data-l="work">Work</button><button data-l="personal">Personal</button><button data-l="events">Events</button></div></header>
+<div id="map"><div id="next"></div><div id="rad"><div id="radar"></div><div id="card" aria-live="polite"></div></div><div id="side"></div></div></div>
+<div id="hero" hidden></div>
+<section id="events" class="wrap" hidden aria-label="Events"><div class="bar"><div class="seg" role="group" aria-label="Show events as" id="evv"><button data-v="list">List</button><button data-v="cal">Calendar</button></div>
+<select id="evw" aria-label="Whose events"></select><button class="solid" data-newev>Add event</button></div><div id="evs"></div></section>
+<main class="wrap" id="tasks">
+<form id="add" autocomplete="off"><input id="title" aria-label="New task" placeholder="Add a task" maxlength="300">
+<select id="area" aria-label="Client"></select>
+<select id="kind" aria-label="Type of work"><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
+<select id="urg" aria-label="Urgency"><option value="urgent">Urgent</option><option value="soon" selected>Soon</option><option value="later">Later</option></select>
+<input id="due" type="date" aria-label="Due date"><button class="solid">Add task</button></form>
+<p id="hint" aria-live="polite"></p>
+<div class="tools"><input id="q" type="search" placeholder="Search tasks" aria-label="Search tasks">
+<select id="fk" aria-label="Filter by type of work"><option value="">Any type</option><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
+<select id="fu" aria-label="Filter by urgency"><option value="">Any urgency</option><option value="urgent">Urgent only</option><option value="soon">Soon only</option><option value="later">Later only</option></select>
+<select id="group" aria-label="Group by"><option value="urgency">Group by urgency</option><option value="due">Group by due date</option><option value="area">Group by client</option><option value="kind">Group by type</option></select></div>
+<div id="list"></div><button id="more" hidden></button>
+</main>
+<footer class="wrap"><span id="sync" role="status"></span><button id="sync-b">Sync and key</button></footer></div>
+<dialog id="yd" aria-labelledby="ydh"><h2 id="ydh">Sync and key</h2><p id="y-state"></p><p>Saving to <b id="y-repo"></b></p><p class="err" id="y-err" role="alert" hidden></p>
+<div class="end stackb"><button id="y-now">Sync now</button><button id="y-copy">Copy a backup</button><button id="y-key">Use a new key</button><button id="y-off">Remove from this device</button><button class="solid" data-x>Close</button></div></dialog>
+<dialog id="td" aria-labelledby="tdh"><form id="tf"><h2 id="tdh">Edit task</h2>
+<label>Task<input id="e-title" required maxlength="300"></label>
+<div class="two"><label>Client<select id="e-area" required></select></label><label id="e-kl">Type of work<select id="e-kind"><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select></label><label>Urgency<select id="e-urg"><option value="urgent">Urgent</option><option value="soon">Soon</option><option value="later">Later</option></select></label></div>
+<label>Due date<input id="e-due" type="date"></label><label>Notes<textarea id="e-notes" rows="4" maxlength="5000"></textarea></label>
+<div class="end"><button type="button" id="e-del">Delete</button><button type="button" data-x class="solid" style="background:var(--field);color:var(--ink)">Cancel</button><button class="solid" style="margin:0">Save</button></div></form></dialog>
+<dialog id="ad" aria-labelledby="adh"><form id="af"><h2 id="adh">Add a client</h2>
+<label>Name<input id="a-name" required maxlength="60"></label>
+<label>Weekly goal: tasks to finish, 0 for none<input id="a-goal" type="number" min="0" max="10" step="1" value="0"></label>
+<fieldset><legend>Colour</legend><div class="sw" id="sw"></div></fieldset><p class="err" id="a-err" role="alert" hidden></p>
+<div class="end"><button type="button" id="a-del">Remove client</button><button type="button" data-x class="solid" style="background:var(--field);color:var(--ink)">Cancel</button><button class="solid" style="margin:0">Save</button></div></form></dialog>
+<dialog id="vd" aria-labelledby="vdh"><form id="vf"><h2 id="vdh">Add an event</h2>
+<label>Event<input id="v-title" required maxlength="200"></label>
+<div class="two"><label>Date<input id="v-date" type="date" required></label><label>Last day, if longer<input id="v-end" type="date"></label></div>
+<div class="two"><label>Time, if it matters<input id="v-time" type="time"></label><label>For<select id="v-area"></select></label></div>
+<label class="check"><input id="v-yearly" type="checkbox">Repeats every year</label>
+<label>Notes<textarea id="v-notes" rows="3" maxlength="5000"></textarea></label><p class="err" id="v-err" role="alert" hidden></p>
+<div class="end"><button type="button" id="v-del">Delete</button><button type="button" data-x class="solid" style="background:var(--field);color:var(--ink)">Cancel</button><button class="solid" style="margin:0">Save</button></div></form></dialog>
+<div id="toast" role="status" hidden><span></span><button>Undo</button></div>
+<script src="store.js"></script><script src="app.js"></script></body></html>
