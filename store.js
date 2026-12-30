@@ -60,6 +60,16 @@ window.FocusStore = (() => {
     let d; try { d = JSON.parse(unb64(body)); } catch { d = null; }
     return { sha: j.sha, etag: res.headers.get('etag'), data: clean(d) };
   }
+  /* GitHub answers "not found" for anything a key may not see, so ask what the key can see */
+  async function why(repo, key, status) {
+    const ask = async p => { try { const r = await fetch('https://api.github.com' + p, { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + key } }); return r.ok ? await r.json() : null; } catch { return null; } };
+    const start = 'This key can’t open ' + repo + '. ', owner = repo.split('/')[0];
+    if (!key.startsWith('github_pat_')) return start + 'It looks like a different kind of key: the one you need starts with github_pat_. Your phone may have filled in an older saved key, so clear the box and paste the new one.';
+    const [me, list] = await Promise.all([ask('/user'), ask('/user/repos?visibility=private&per_page=100')]);
+    if (me?.login && me.login.toLowerCase() != owner.toLowerCase()) return start + 'It belongs to the GitHub account ' + me.login + ', not ' + owner + '.';
+    if (list?.length) return start + 'It was given ' + list.slice(0, 3).map(r => r.name).join(', ') + ' instead. Edit the key and tick ' + repo.split('/')[1] + '.';
+    return start + (list ? 'No private repository is ticked for this key. If you did tick one, this is probably an older key: make a new one and paste that.' : 'GitHub wouldn’t say what it was given (code ' + status + '). Make a new key and paste that.');
+  }
   let running = null, again = false, timer;
   function sync() { if (running) { again = true; return running; } return running = run().finally(() => { running = null; if (again) { again = false; sync(); } }); }
   async function run() {
@@ -110,7 +120,7 @@ window.FocusStore = (() => {
       repo = repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$|\/$/g, ''); key = key.trim();
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw fail('input', 'Write the repository as owner/name.');
       if (!/^[\x21-\x7e]+$/.test(key)) throw fail('input', 'Paste the key from GitHub.');
-      const r = await call(repo, key, ''); if (!r.ok) throw r.status == 404 || r.status == 403 ? fail('auth', 'This key can’t open ' + repo + '. Check that the key was given that repository.') : refuse(r);
+      const r = await call(repo, key, ''); if (!r.ok) throw r.status == 404 || r.status == 403 ? fail('auth', await why(repo, key, r.status)) : refuse(r);
       if ((await r.json()).private !== true) throw fail('public', repo + ' is public, so anyone could read your list. Use a private repository.');
       await pull(repo, key);
       if (ls.get('repo') && ls.get('repo') != repo) { ls.del('data'); ls.del('dirty'); data = blank(); dirty = false; }

@@ -14,8 +14,9 @@
 <ol><li><b>On an iPhone, add the icon first.</b> In Safari tap Share, then Add to Home Screen. Open Focus list from that icon and carry on there, because the icon keeps its own copy of the key.</li>
 <li><a id="s-link" target="_blank" rel="noopener">Create a key on GitHub</a>. Under Repository access choose <b>Only select repositories</b> and pick your data repository. Under Permissions, <b>Contents</b> must say <b>Read and write</b>. Then tap Generate token and copy it.</li>
 <li>Paste the key here.</li></ol>
-<form id="s-form"><label>Data repository<input id="s-repo" name="username" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
-<label>Key<input id="s-key" name="password" type="password" autocomplete="current-password" required></label>
+<form id="s-form"><label>Data repository<input id="s-repo" name="repository" autocomplete="off" autocapitalize="off" spellcheck="false" required></label>
+<label>Key<input id="s-key" name="focus-key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="github_pat_…" required></label>
+<label class="check"><input id="s-show" type="checkbox">Show the key</label>
 <p class="err" id="s-err" role="alert" hidden></p><button class="solid" id="s-go">Connect</button></form>
 <p class="fine">The key stays on this device and is only sent to GitHub. It can open that one repository and nothing else.</p></section>
 <div id="app"><div id="overview"><header class="wrap"><h1>Focus list</h1>

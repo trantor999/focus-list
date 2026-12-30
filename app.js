@@ -242,8 +242,9 @@ const note=m=>{$('status').hidden=!m;$('status').firstElementChild.textContent=m
 const owner=(/^([\w-]+)\.github\.io$/.exec(location.hostname)||[])[1]||'';
 $('s-link').href='https://github.com/settings/personal-access-tokens/new?name=Focus+list&description=Lets+Focus+list+save+to+one+private+repository&contents=write'+(owner?'&target_name='+encodeURIComponent(owner):'');
 function setup(why){$('setup').hidden=false;$('app').hidden=true;note('');if(why)$('s-why').textContent=why;$('s-repo').value||=S.repo()||(owner?owner+'/focus-list-data':'')}
+$('s-show').onchange=()=>$('s-key').type=$('s-show').checked?'text':'password';
 $('s-form').onsubmit=async e=>{e.preventDefault();const b=$('s-go');b.disabled=true;b.textContent='Connecting…';$('s-err').hidden=true;
-  try{await S.connect($('s-repo').value,$('s-key').value);$('s-key').value='';$('setup').hidden=true;$('app').hidden=false;start()}
+  try{await S.connect($('s-repo').value,$('s-key').value);$('s-key').value='';$('s-show').checked=false;$('s-key').type='password';$('setup').hidden=true;$('app').hidden=false;start()}
   catch(x){$('s-err').textContent=x.message;$('s-err').hidden=false}
   b.disabled=false;b.textContent='Connect'};
 const syncText=s=>({saved:'Saved to GitHub at '+new Date(s.at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),saving:'Saving…',idle:'Checking for changes…'})[s.kind]||s.message;
