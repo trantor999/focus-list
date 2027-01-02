@@ -1,5 +1,5 @@
 // Drives the app on two pretend devices against a mock GitHub. Run: node tests/sync.js (needs Playwright)
-const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), assert = require('assert');
+const { chromium } = require('playwright'), http = require('http'), fs = require('fs'), path = require('path'), crypto = require('crypto'), assert = require('assert');
 const root = path.join(__dirname, '..'), types = { html: 'text/html', js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', png: 'image/png', webmanifest: 'application/manifest+json' };
 const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] == '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); r.end(b); }); });
 (async () => {
@@ -14,9 +14,9 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
     if (u.pathname == '/user/repos') return send(200, key == 'github_pat_wrong' ? [{ name: 'other' }] : []);
     if (/none|wrong|them|old/.test(key)) return send(404, {});
     if (u.pathname == '/repos/me/data') return send(200, { private: gh.priv });
-    const box = '/repos/me/data/contents/inbox', names = Object.keys(gh.inbox);
-    if (u.pathname == box) return names.length ? send(200, names.map(n => ({ name: n, type: 'file', sha: 'b' + Buffer.from(n).toString('hex') }))) : send(404, {});
-    if (u.pathname.startsWith('/repos/me/data/git/blobs/b')) { const n = Buffer.from(u.pathname.split('/b').pop(), 'hex').toString(); return n in gh.inbox ? send(200, { content: Buffer.from(gh.inbox[n]).toString('base64') }) : send(404, {}); }
+    const box = '/repos/me/data/contents/inbox', names = Object.keys(gh.inbox), blob = n => crypto.createHash('sha1').update(gh.inbox[n]).digest('hex');
+    if (u.pathname == box) return names.length ? send(200, names.map(n => ({ name: n, type: 'file', sha: blob(n) }))) : send(404, {});
+    if (u.pathname.startsWith('/repos/me/data/git/blobs/')) { const n = names.find(n => blob(n) == u.pathname.split('/').pop()); return n ? send(200, { content: Buffer.from(gh.inbox[n]).toString('base64') }) : send(404, {}); }
     if (u.pathname.startsWith(box + '/') && q.method() == 'DELETE') { const n = decodeURIComponent(u.pathname.slice(box.length + 1)); if (!(n in gh.inbox)) return send(404, {}); assert(gh.file && Object.keys(body().tasks).concat(Object.keys(body().deleted)).some(k => k.includes('siri-' + n.replace(/[^\w-]/g, '_'))) || !gh.inbox[n].trim(), 'file removed before its task was saved'); if (gh.stick) return send(409, {}); delete gh.inbox[n]; gh.dels++; return send(200, {}); }
     if (u.pathname != '/repos/me/data/contents/data.json') return send(404, {});
     if (q.method() == 'GET') return gh.file == null ? send(404, {}) : q.headers()['if-none-match'] == '"' + sha() + '"' ? send(304) : send(200, { sha: sha(), size: gh.file.length, content: Buffer.from(gh.file).toString('base64') });
@@ -54,6 +54,8 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
   const s1 = siri(/café/); assert.equal(s1.length, 1); assert.deepEqual([s1[0].title, s1[0].urgency, s1[0].due, !!s1[0].area], ['Call ACME about the café', 'urgent', '2026-03-05', true]); assert.equal(siri(/plumber/)[0].area, ''); assert.equal(Object.keys(gh.inbox).length, 3); ok('Siri tasks collected once by two devices, dated from when they were said');
   await A.p.click('#list >> text=Ring the plumber'); await A.p.click('#e-del'); await settle(A); await settle(B); await settle(A); assert.equal(siri(/plumber/).length, 0);
   gh.stick = false; await settle(A); await settle(B); assert.equal(Object.keys(gh.inbox).length, 0); assert.equal(siri(/plumber/).length, 0); assert.equal(siri(/café/).length, 1); ok('a finished-with Siri file is removed, and a deleted task stays deleted');
+  for (const t of ['first one today', 'second one today']) { gh.inbox = { '2026-03-06': t }; await settle(A); await settle(A); assert.equal(Object.keys(gh.inbox).length, 0); }
+  assert.equal(siri(/^(First|Second) one/).length, 2); ok('two Siri tasks with the same date-only name are both kept');
   await A.c.grantPermissions(['clipboard-read', 'clipboard-write']); await A.p.click('#sync-b'); await A.p.click('#y-siri'); if (process.env.SHOTS) { await A.p.screenshot({ path: process.env.SHOTS + '/g1.png' }); await A.p.$eval('#gd', e => { e.style.maxHeight = 'none'; }); await A.p.setViewportSize({ width: 390, height: 1750 }); await A.p.screenshot({ path: process.env.SHOTS + '/g2.png' }); await A.p.setViewportSize({ width: 390, height: 844 }); await A.p.$eval('#gd', e => { e.style.maxHeight = ''; }); }
   const clip = async k => { await A.p.click(`[data-copy="${k}"]`); return A.p.evaluate(() => navigator.clipboard.readText()); };
   assert.equal(await clip('address'), 'https://api.github.com/repos/me/data/contents/inbox/'); assert.equal(await clip('auth'), 'Bearer github_pat_good'); assert.equal(await clip('commit.message'), 'commit.message'); await A.p.click('#gd [data-x]'); ok('Siri setup copies the right text');

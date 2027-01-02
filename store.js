@@ -94,13 +94,13 @@ window.FocusStore = (() => {
     } catch (e) { setState(e.code || 'busy', e.code ? e.message : 'Something went wrong while syncing. It will try again soon.'); }
   }
   /* Siri leaves each spoken task as a file in inbox/. It joins the list first, and the file goes only once GitHub has the list.
-     Its id comes from the file name and its _t from when it was said, so two devices collecting it make one task and later edits win. */
+     Its id comes from the file's name and contents (a name can come round again if the shortcut leaves out the time) and its _t from when it was said, so two devices collecting it make one task and later edits win. */
   let collect = null;
   async function inbox(repo, key) {
     const res = await call(repo, key, '/contents/inbox'); if (!res.ok) return;
     const files = (await res.json()).filter?.(f => f.type == 'file' && !/^(readme|\.)/i.test(f.name)).slice(0, 30) || [], fresh = [];
     for (const f of files) {
-      const id = 'siri-' + f.name.replace(/[^\w-]/g, '_'), known = () => data.tasks[id] || data.deleted['tasks/' + id];
+      const id = 'siri-' + f.name.replace(/[^\w-]/g, '_') + '-' + f.sha.slice(0, 10), known = () => data.tasks[id] || data.deleted['tasks/' + id];
       if (!known()) {
         const r = await call(repo, key, '/git/blobs/' + f.sha); if (!r.ok) continue;
         const heard = unb64((await r.json()).content).replace(/^\uFEFF/, '').trim(), got = heard && collect(heard, f.name);
