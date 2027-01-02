@@ -10,7 +10,8 @@ const urgentToday=t=>t.urgency=='urgent'&&!t.done&&(!t.due||t.auto)?{...t,due:pl
 const sort=t=>t.area=='personal'?{...t,kind:''}:t.area=='bizdev'?{...t,area:'',kind:'bizdev'}:{...t,area:t.area||'',kind:isKind(t.kind)?t.kind:t.area?'delivery':''};
 const RANK={urgent:0,soon:1,later:2},LAB={urgent:'Urgent',soon:'Soon',later:'Later'};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
-const plus=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
+let said=null;const today=()=>said?new Date(said):new Date();/* a spoken "tomorrow" counts from the day it was said */
+const plus=n=>{const d=today();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
 const local=s=>new Date(s+'T12:00:00'),gap=s=>Math.round((local(s)-local(plus(0)))/864e5);
 const dueText=s=>{const g=gap(s);return g<-1?`${-g} days late`:g==-1?'Yesterday':g==0?'Today':g==1?'Tomorrow':local(s).toLocaleDateString(undefined,g<7?{weekday:'long'}:{day:'numeric',month:'short',...(g>300?{year:'numeric'}:{})})};
 const dueIs=t=>gap(t.due)<-1?dueText(t.due):'due '+dueText(t.due).replace(/^(Today|Tomorrow|Yesterday)$/,x=>x.toLowerCase());
@@ -53,7 +54,7 @@ function parse(s,o){
     const a=all.find(a=>slug(a.name).startsWith(k));if(a)return hit(a);o.fresh=w.replace(/[-_]+/g,' ');ta=1;return true});
   if(tk&&!ta&&o.area=='personal')o.area='';
   eat(/(^|\s)!(urgent|soon|later)(?=\s|$)/gi,w=>o.urgency=w.toLowerCase());
-  eat(/(^|\s)@(today|tomorrow|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)(?=\s|$)/gi,w=>{w=w.toLowerCase();if(w=='today')return o.due=plus(0);if(w=='tomorrow')return o.due=plus(1);const i=['sun','mon','tue','wed','thu','fri','sat'].indexOf(w.slice(0,3));return o.due=plus((i-new Date().getDay()+7)%7||7)});
+  eat(/(^|\s)@(today|tomorrow|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)(?=\s|$)/gi,w=>{w=w.toLowerCase();if(w=='today')return o.due=plus(0);if(w=='tomorrow')return o.due=plus(1);const i=['sun','mon','tue','wed','thu','fri','sat'].indexOf(w.slice(0,3));return o.due=plus((i-today().getDay()+7)%7||7)});
   o.title=s.replace(/\s+/g,' ').trim();return o}
 function addArea(name,color,goal){
   const old=Object.keys(raw).map(area).find(a=>a.archived&&slug(a.name)==slug(name)),id=old?.id||newId('c');
@@ -188,7 +189,7 @@ const goTo=id=>{location.hash=id=='events'?id:id?'focus-'+id:'all';scrollTo(0,0)
 /* quick add: reads a thought the way it would be said aloud */
 const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
 const MRE='(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)';
-function dayOf(n,m){const i=MON.indexOf(m.slice(0,3).toLowerCase()),now=new Date();n=+n;for(let y=now.getFullYear();y<now.getFullYear()+2;y++){const d=new Date(y,i,n,12);if(d.getMonth()==i&&d.getDate()==n&&ymd(d)>=plus(0))return ymd(d)}return''}
+function dayOf(n,m){const i=MON.indexOf(m.slice(0,3).toLowerCase()),now=today();n=+n;for(let y=now.getFullYear();y<now.getFullYear()+2;y++){const d=new Date(y,i,n,12);if(d.getMonth()==i&&d.getDate()==n&&ymd(d)>=plus(0))return ymd(d)}return''}
 function hear(text){
   const o=parse(text,{area:'',kind:'',urgency:'',due:''});let s=' '+o.title+' ';
   s=s.replace(/^\s*(?:(?:please|ok|okay|hey)[\s,]+)*(?:remind me to|remember to|i(?: need|'ve got|’ve got| have) to|i must|don['’]?t forget to|(?:add|new) (?:a )?task(?: to)?:?|to ?do:?)\s+/i,' ');
@@ -200,9 +201,9 @@ function hear(text){
   when(R('(?:the )?day after tomorrow'),()=>plus(2),1);when(R('(today|tonight|tomorrow)'),w=>plus(/tomorrow/i.test(w)?1:0),1);
   when(R('(\\d{1,2})(?:st|nd|rd|th)?(?: of)? '+MRE),dayOf,1);when(R(MRE+' (?:the )?(\\d{1,2})(?:st|nd|rd|th)?'),(m,d)=>dayOf(d,m),1);
   when(new RegExp('\\sin (\\d{1,2}|'+Object.keys(NUM).join('|')+') (day|week)s?(?: time)?'+E,'i'),(n,u)=>plus((NUM[n.toLowerCase()]||+n)*(/week/i.test(u)?7:1)),1);
-  when(R('next week'),()=>plus((8-new Date().getDay())%7||7));
-  when(R('next ('+DAYS.join('|')+')'),w=>{const t=(new Date().getDay()+6)%7;return plus(7-t+(DAYS.indexOf(w.toLowerCase())+6)%7)},1);
-  when(R('('+DAYS.join('|')+')'),w=>plus((DAYS.indexOf(w.toLowerCase())-new Date().getDay()+7)%7||7));
+  when(R('next week'),()=>plus((8-today().getDay())%7||7));
+  when(R('next ('+DAYS.join('|')+')'),w=>{const t=(today().getDay()+6)%7;return plus(7-t+(DAYS.indexOf(w.toLowerCase())+6)%7)},1);
+  when(R('('+DAYS.join('|')+')'),w=>plus((DAYS.indexOf(w.toLowerCase())-today().getDay()+7)%7||7));
   if(!o.kind)take(/\s(?:for )?(?:bd|b\.d\.|biz ?dev|business development)(?=[\s,.:!])[,.:!]*/i,()=>o.kind='bizdev',1);
   const loose=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),words=' '+loose(s)+' ',run=' '+loose(s).replace(/\b(\p{L}) (?=\p{L}\b)/gu,'$1')+' ';
   if(!o.area&&!o.fresh){const c=clients().sort((a,b)=>b.name.length-a.name.length).find(a=>{const k=loose(a.name);return k&&(words.includes(' '+k+' ')||run.includes(' '+k+' ')||words.includes(' '+k+' s '))});
@@ -210,11 +211,17 @@ function hear(text){
   s=s.replace(/\s+/g,' ').replace(/\s+([,.!?])/g,'$1').replace(/^[\s,.:;-]+|[\s,:;.-]+$/g,'').replace(/^(?:and|to)\s+/i,'');
   o.title=s.replace(/^./u,c=>c.toUpperCase());return o}
 const BDISH=/\b(proposals?|pitch|tender|rfp|rfi|rfq|bid|intro(?:duction)?|leads?|prospects?|quote|coffee|lunch|dinner|meet|catch ?up|follow ?up|renewal|upsell|network)\b/i;
+const guess=(p,a)=>p.kind||(a&&a!='personal'?BDISH.test(p.title)?'bizdev':pref.get('kind','bizdev'):'');
+/* a task said to Siri; the file name holds when */
+function spoken(text,name){const d=/^(\d{4})-?(\d\d)-?(\d\d)/.exec(name),day=d&&new Date(+d[1],d[2]-1,+d[3],12),when=Date.parse(name)||+day||Date.now();
+  said=+day||when;let p;try{p=hear(text.replace(/\s+/g,' ').slice(0,1000))}finally{said=null}
+  const a=p.fresh?'':p.area,full=p.title||text.replace(/\s+/g,' ');
+  return{title:full.slice(0,300),area:a,kind:a=='personal'?'':guess(p,a),urgency:p.urgency||'soon',due:p.due||'',notes:full.length>300?text.slice(0,5000):'',done:0,created:Math.min(when,Date.now())}}
 let hand={},kFresh='';
 function quick(){const t=$('k-text').value,p=hear(t),w=world(),ctx=focus&&!isKind(focus)?focus:w=='personal'?'personal':'';kFresh=p.fresh||'';
   const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h='<option value="">To sort</option>'+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option><option value="+new">Add a client…</option>`,sel=$('k-area');
   if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=a;if(sel.selectedIndex<0)sel.value='';
-  $('k-kind').hidden=sel.value=='personal';$('k-kind').value=hand.kind??(p.kind||(isKind(focus)?focus:sel.value&&sel.value!='personal'?BDISH.test(p.title)?'bizdev':pref.get('kind','bizdev'):''));
+  $('k-kind').hidden=sel.value=='personal';$('k-kind').value=hand.kind??(p.kind||(isKind(focus)?focus:guess(p,sel.value)));
   $('k-urg').value=hand.urg??(p.urgency||'soon');$('k-due').value=hand.due??p.due;
   $('k-as').textContent=!p.title?'Say who, when and if it’s urgent, or just the thought.':p.title!=t.trim()?'Saves as: '+p.title:sel.value?'':'No client spotted, so it will wait in To sort.';return p}
 function openQuick(){hand={};$('k-text').value=pref.get('draft','');quick();$('qd').showModal();$('k-text').focus()}
@@ -306,6 +313,8 @@ $('sync-b').onclick=()=>{$('y-repo').textContent=S.repo();$('y-err').hidden=true
 $('y-now').onclick=()=>S.sync();
 $('y-key').onclick=()=>{$('yd').close();setup('Paste a new key. Everything on this device is kept.')};
 $('y-copy').onclick=async()=>{try{await navigator.clipboard.writeText(S.backup());$('y-copy').textContent='Copied'}catch{$('y-copy').textContent='Couldn’t copy'}setTimeout(()=>$('y-copy').textContent='Copy a backup',2500)};
+$('y-siri').onclick=()=>{$('yd').close();$('gd').showModal();$('gd').scrollTop=0};
+$('gd').addEventListener('click',async e=>{const b=e.target.closest('[data-copy]');if(!b)return;const was=b.textContent;try{await navigator.clipboard.writeText(b.dataset.copy=='address'||b.dataset.copy=='auth'?S.siri()[b.dataset.copy]:b.dataset.copy);b.textContent='Copied'}catch{b.textContent='Couldn’t copy'}setTimeout(()=>b.textContent=was,1800)});
 $('y-off').onclick=()=>{if($('y-off').textContent=='Yes, remove')return S.disconnect();$('y-err').textContent=S.unsaved()?'Some changes haven’t reached GitHub yet and would be lost.':'This clears the key and list from this device. Your list stays on GitHub.';$('y-err').hidden=false;$('y-off').textContent='Yes, remove'};
 let started=false;
 function start(){
@@ -315,6 +324,7 @@ function start(){
   E.onSnapshot(q=>{events=q.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDay(e.date)).map(e=>({...e,title:String(e.title??''),area:e.area||'work',end:isDay(e.end)&&e.end>e.date?e.end:''}));draw()});
   T.onSnapshot(q=>{tasks=q.docs.map(d=>norm({created:0,...d.data(),title:String(d.data().title??''),id:d.id}));draw()});
   S.watch(s=>{$('sync').textContent=$('y-state').textContent=syncText(s);note(s.kind=='auth'?s.message+' Tap “Sync and key” below, then “Use a new key”. Your changes are safe on this device.':s.kind=='bad_file'?s.message:'')});
+  S.spoken(spoken,l=>say(l.length>1?l.length+' tasks added from Siri':'From Siri: '+l[0].title.slice(0,60)));
   S.sync()}
 if(S.connected())start();else setup();
 if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

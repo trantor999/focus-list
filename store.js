@@ -90,8 +90,29 @@ window.FocusStore = (() => {
         remote = { sha: (await res.json()).content.sha, etag: null };
         if (edits == mark) { dirty = false; ls.set('dirty', '0'); break; }
       }
-      if (dirty) { setState('busy', 'Still saving. It will try again soon.'); soon(5000); } else setState('saved');
+      if (dirty) { setState('busy', 'Still saving. It will try again soon.'); soon(5000); } else { setState('saved'); if (collect) try { const fresh = await inbox(repo, key); if (fresh) collect.done?.(fresh); } catch {} }
     } catch (e) { setState(e.code || 'busy', e.code ? e.message : 'Something went wrong while syncing. It will try again soon.'); }
+  }
+  /* Siri leaves each spoken task as a file in inbox/. It joins the list first, and the file goes only once GitHub has the list.
+     Its id comes from the file name and its _t from when it was said, so two devices collecting it make one task and later edits win. */
+  let collect = null;
+  async function inbox(repo, key) {
+    const res = await call(repo, key, '/contents/inbox'); if (!res.ok) return;
+    const files = (await res.json()).filter?.(f => f.type == 'file' && !/^(readme|\.)/i.test(f.name)).slice(0, 30) || [], fresh = [];
+    for (const f of files) {
+      const id = 'siri-' + f.name.replace(/[^\w-]/g, '_'), known = () => data.tasks[id] || data.deleted['tasks/' + id];
+      if (!known()) {
+        const r = await call(repo, key, '/git/blobs/' + f.sha); if (!r.ok) continue;
+        const heard = unb64((await r.json()).content).replace(/^\uFEFF/, '').trim(), got = heard && collect(heard, f.name);
+        if (ls.get('key') != key) return;
+        if (got && !known()) { data = merge(readLocal(), data); if (!known()) { data = { ...data, tasks: { ...data.tasks, [id]: { ...got, _t: got.created } } }; fresh.push(got); } }
+        if (got) continue;
+      }
+      if (dirty || fresh.length) continue;
+      await call(repo, key, '/contents/inbox/' + encodeURIComponent(f.name), { method: 'DELETE', body: JSON.stringify({ message: 'Collected from Siri', sha: f.sha }) });
+    }
+    if (!fresh.length) return;
+    dirty = true; edits++; again = true; ls.set('data', JSON.stringify(data)); ls.set('dirty', '1'); tell(); return fresh;
   }
   function soon(ms = 1200) { clearTimeout(timer); timer = setTimeout(sync, ms); }
   function write(l, id, change) {
@@ -116,6 +137,8 @@ window.FocusStore = (() => {
     db, sync, connected: () => !!ls.get('key'), repo: () => ls.get('repo') || '', unsaved: () => dirty, state: () => state,
     watch: f => { watchers.add(f); f(state); },
     backup: () => text(data),
+    spoken: (f, done) => { collect = f; collect.done = done; },
+    siri: () => ({ address: 'https://api.github.com/repos/' + ls.get('repo') + '/contents/inbox/', auth: 'Bearer ' + ls.get('key') }),
     async connect(repo, key) {
       repo = repo.trim().replace(/^https:\/\/github\.com\//, '').replace(/\.git$|\/$/g, ''); key = key.trim();
       if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw fail('input', 'Write the repository as owner/name.');

@@ -32,7 +32,28 @@
 </main>
 <footer class="wrap"><span id="sync" role="status"></span><button id="sync-b">Sync and key</button></footer></div>
 <dialog id="yd" aria-labelledby="ydh"><h2 id="ydh">Sync and key</h2><p id="y-state"></p><p>Saving to <b id="y-repo"></b></p><p class="err" id="y-err" role="alert" hidden></p>
-<div class="end stackb"><button id="y-now">Sync now</button><button id="y-copy">Copy a backup</button><button id="y-key">Use a new key</button><button id="y-off">Remove from this device</button><button class="solid" data-x>Close</button></div></dialog>
+<div class="end stackb"><button id="y-now">Sync now</button><button id="y-siri">Set up Siri</button><button id="y-copy">Copy a backup</button><button id="y-key">Use a new key</button><button id="y-off">Remove from this device</button><button class="solid" data-x>Close</button></div></dialog>
+<dialog id="gd" aria-labelledby="gdh"><h2 id="gdh">Add tasks with Siri</h2>
+<p>You build one shortcut, once, on your iPhone. Open the Shortcuts app, tap <b>+</b>, and add these seven actions in this order. Find each one by typing its name in Search Actions. Come back here to copy things.</p>
+<ol>
+<li><b>Date</b><br>Leave it as Current Date.</li>
+<li><b>Format Date</b><br>Open its options. Set Date Format to <b>ISO 8601</b> and turn on <b>Include ISO 8601 Time</b>.</li>
+<li><b>Ask for Input</b><br>Keep it as Text. For the prompt, type: What’s the task?</li>
+<li><b>Base64 Encode</b><br>It should say Encode and the answer from step 3. Open its options and set Line Breaks to <b>None</b>.</li>
+<li><b>Get Contents of URL</b><br>Paste the address. Then, with the cursor at the very end, tap <b>Formatted Date</b> above the keyboard.
+<button data-copy="address">Copy the address</button>
+Open its options:
+<ul><li>Method: <b>PUT</b></li>
+<li>Headers: add one. The key is <b>Authorization</b>. Paste this as its text:
+<button data-copy="auth">Copy the secret text</button></li>
+<li>Request Body: <b>JSON</b>, with two Text fields:<br><b>content</b>, set to the variable Base64 Encoded<br><b>message</b>, set to Saved: and then the variable from Ask for Input</li></ul></li>
+<li><b>Get Dictionary Value</b><br>Get Value for this key, in Contents of URL:
+<button data-copy="commit.message">Copy commit.message</button></li>
+<li><b>Show Content</b><br>It should show Dictionary Value. On some versions it’s called Show Result.</li></ol>
+<p>Tap the name at the top and rename it <b>Quick thought</b>. Press play once to try it, and choose <b>Always Allow</b> when it asks about api.github.com.</p>
+<p>Then say: <b>Hey Siri, Quick thought.</b> If Siri answers “Saved”, it’s in. If it says nothing back, it wasn’t saved.</p>
+<p class="fine">The secret text is this device’s key. Don’t share the shortcut with anyone, and if you change the key, paste the new one into the shortcut too.</p>
+<div class="end"><button class="solid" data-x>Close</button></div></dialog>
 <dialog id="td" aria-labelledby="tdh"><form id="tf"><h2 id="tdh">Edit task</h2>
 <label>Task<input id="e-title" required maxlength="300"></label>
 <div class="two"><label>Client<select id="e-area" required></select></label><label id="e-kl">Type of work<select id="e-kind"><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select></label><label>Urgency<select id="e-urg"><option value="urgent">Urgent</option><option value="soon">Soon</option><option value="later">Later</option></select></label></div>

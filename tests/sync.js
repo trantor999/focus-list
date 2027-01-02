@@ -4,7 +4,7 @@ const root = path.join(__dirname, '..'), types = { html: 'text/html', js: 'text/
 const server = http.createServer((q, r) => { const f = path.join(root, q.url.split('?')[0] == '/' ? 'index.html' : q.url.split('?')[0]); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': types[f.split('.').pop()] || 'text/plain' }); r.end(b); }); });
 (async () => {
   await new Promise(r => server.listen(0, r)); const url = 'http://localhost:' + server.address().port + '/';
-  const gh = { file: null, n: 0, puts: 0, priv: true, clash: 0 }, sha = () => 's' + gh.n, body = () => JSON.parse(gh.file);
+  const gh = { file: null, n: 0, puts: 0, priv: true, clash: 0, inbox: {}, dels: 0 }, sha = () => 's' + gh.n, body = () => JSON.parse(gh.file);
   const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': 'etag' };
   async function api(route) {
     const q = route.request(), u = new URL(q.url()), key = (q.headers().authorization || '').slice(7), send = (status, j) => route.fulfill({ status, headers: { ...H, etag: '"' + sha() + '"' }, contentType: 'application/json', body: j ? JSON.stringify(j) : '' });
@@ -14,6 +14,10 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
     if (u.pathname == '/user/repos') return send(200, key == 'github_pat_wrong' ? [{ name: 'other' }] : []);
     if (/none|wrong|them|old/.test(key)) return send(404, {});
     if (u.pathname == '/repos/me/data') return send(200, { private: gh.priv });
+    const box = '/repos/me/data/contents/inbox', names = Object.keys(gh.inbox);
+    if (u.pathname == box) return names.length ? send(200, names.map(n => ({ name: n, type: 'file', sha: 'b' + Buffer.from(n).toString('hex') }))) : send(404, {});
+    if (u.pathname.startsWith('/repos/me/data/git/blobs/b')) { const n = Buffer.from(u.pathname.split('/b').pop(), 'hex').toString(); return n in gh.inbox ? send(200, { content: Buffer.from(gh.inbox[n]).toString('base64') }) : send(404, {}); }
+    if (u.pathname.startsWith(box + '/') && q.method() == 'DELETE') { const n = decodeURIComponent(u.pathname.slice(box.length + 1)); if (!(n in gh.inbox)) return send(404, {}); assert(gh.file && Object.keys(body().tasks).concat(Object.keys(body().deleted)).some(k => k.includes('siri-' + n.replace(/[^\w-]/g, '_'))) || !gh.inbox[n].trim(), 'file removed before its task was saved'); if (gh.stick) return send(409, {}); delete gh.inbox[n]; gh.dels++; return send(200, {}); }
     if (u.pathname != '/repos/me/data/contents/data.json') return send(404, {});
     if (q.method() == 'GET') return gh.file == null ? send(404, {}) : q.headers()['if-none-match'] == '"' + sha() + '"' ? send(304) : send(200, { sha: sha(), size: gh.file.length, content: Buffer.from(gh.file).toString('base64') });
     if (key == 'github_pat_read') return send(403, {});
@@ -44,6 +48,15 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
   await B.p.click('#list >> text=From B'); await B.p.click('#e-del'); await settle(B); await settle(A); assert(!(await list(A)).includes('From B')); await B.p.click('#toast >> text=Undo'); await settle(B); await settle(A); assert((await list(A)).includes('From B')); ok('delete and undo travel');
   gh.clash = 2; await add(A, 'After clash #personal'); await settle(A); assert(Object.values(body().tasks).some(t => t.title == 'After clash')); ok('retries when GitHub reports a clash');
   await Promise.all([add(A, 'Race A #personal'), add(B, 'Race B #personal')]); await Promise.all([settle(A), settle(B)]); await settle(A); await settle(B); assert.deepEqual(await list(A), await list(B)); assert((await list(A)).includes('Race A') && (await list(A)).includes('Race B')); ok('simultaneous saves both kept');
+  const siri = (t) => Object.values(body().tasks).filter(x => t.test(x.title));
+  gh.stick = true; gh.inbox = { '2026-03-04T23:30:00+01:00': 'urgent call ACME tomorrow about the café', '2026-03-05T09:00:00Z': 'ring the plumber', '2026-03-05T09:01:00Z': '  ' };
+  await Promise.all([settle(A), settle(B)]); await settle(A); await settle(B); await settle(A); await settle(B);
+  const s1 = siri(/café/); assert.equal(s1.length, 1); assert.deepEqual([s1[0].title, s1[0].urgency, s1[0].due, !!s1[0].area], ['Call ACME about the café', 'urgent', '2026-03-05', true]); assert.equal(siri(/plumber/)[0].area, ''); assert.equal(Object.keys(gh.inbox).length, 3); ok('Siri tasks collected once by two devices, dated from when they were said');
+  await A.p.click('#list >> text=Ring the plumber'); await A.p.click('#e-del'); await settle(A); await settle(B); await settle(A); assert.equal(siri(/plumber/).length, 0);
+  gh.stick = false; await settle(A); await settle(B); assert.equal(Object.keys(gh.inbox).length, 0); assert.equal(siri(/plumber/).length, 0); assert.equal(siri(/café/).length, 1); ok('a finished-with Siri file is removed, and a deleted task stays deleted');
+  await A.c.grantPermissions(['clipboard-read', 'clipboard-write']); await A.p.click('#sync-b'); await A.p.click('#y-siri'); if (process.env.SHOTS) { await A.p.screenshot({ path: process.env.SHOTS + '/g1.png' }); await A.p.$eval('#gd', e => { e.style.maxHeight = 'none'; }); await A.p.setViewportSize({ width: 390, height: 1750 }); await A.p.screenshot({ path: process.env.SHOTS + '/g2.png' }); await A.p.setViewportSize({ width: 390, height: 844 }); await A.p.$eval('#gd', e => { e.style.maxHeight = ''; }); }
+  const clip = async k => { await A.p.click(`[data-copy="${k}"]`); return A.p.evaluate(() => navigator.clipboard.readText()); };
+  assert.equal(await clip('address'), 'https://api.github.com/repos/me/data/contents/inbox/'); assert.equal(await clip('auth'), 'Bearer github_pat_good'); assert.equal(await clip('commit.message'), 'commit.message'); await A.p.click('#gd [data-x]'); ok('Siri setup copies the right text');
   const puts = gh.puts; await settle(A); await settle(B); await settle(A); assert.equal(gh.puts, puts); ok('no commits when nothing changed');
   const good = gh.file; gh.file = '{broken'; gh.n++; await add(A, 'Safe #personal'); await A.p.waitForFunction(() => /isn’t in a form/.test(document.querySelector('#sync').textContent)); assert.equal(gh.file, '{broken'); gh.file = good; gh.n++; await settle(A); assert(Object.values(body().tasks).some(t => t.title == 'Safe')); ok('never overwrites a damaged file');
   await A.p.evaluate(() => localStorage.setItem('focus-list:key', 'expired')); await A.p.reload(); await A.p.waitForFunction(() => /no longer accepts/.test(document.querySelector('#status').textContent)); assert((await list(A)).length > 3);
