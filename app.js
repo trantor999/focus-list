@@ -190,6 +190,9 @@ const goTo=id=>{location.hash=id=='events'?id:id?'focus-'+id:'all';scrollTo(0,0)
 const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
 const MRE='(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)';
 function dayOf(n,m){const i=MON.indexOf(m.slice(0,3).toLowerCase()),now=today();n=+n;for(let y=now.getFullYear();y<now.getFullYear()+2;y++){const d=new Date(y,i,n,12);if(d.getMonth()==i&&d.getDate()==n&&ymd(d)>=plus(0))return ymd(d)}return''}
+/* the client named in a sentence, also when spelled out ("D A A") or possessive */
+function clientIn(s){const loose=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),words=' '+loose(s)+' ',run=' '+loose(s).replace(/\b(\p{L}) (?=\p{L}\b)/gu,'$1')+' ';
+  return clients().sort((a,b)=>b.name.length-a.name.length).find(a=>{const k=loose(a.name);return k&&(words.includes(' '+k+' ')||run.includes(' '+k+' ')||words.includes(' '+k+' s '))})}
 function hear(text){
   const o=parse(text,{area:'',kind:'',urgency:'',due:''});let s=' '+o.title+' ';
   s=s.replace(/^\s*(?:(?:please|ok|okay|hey)[\s,]+)*(?:remind me to|remember to|i(?: need|'ve got|’ve got| have) to|i must|don['’]?t forget to|(?:add|new) (?:a )?task(?: to)?:?|to ?do:?)\s+/i,' ');
@@ -205,30 +208,74 @@ function hear(text){
   when(R('next ('+DAYS.join('|')+')'),w=>{const t=(today().getDay()+6)%7;return plus(7-t+(DAYS.indexOf(w.toLowerCase())+6)%7)},1);
   when(R('('+DAYS.join('|')+')'),w=>plus((DAYS.indexOf(w.toLowerCase())-today().getDay()+7)%7||7));
   if(!o.kind)take(/\s(?:for )?(?:bd|b\.d\.|biz ?dev|business development)(?=[\s,.:!])[,.:!]*/i,()=>o.kind='bizdev',1);
-  const loose=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),words=' '+loose(s)+' ',run=' '+loose(s).replace(/\b(\p{L}) (?=\p{L}\b)/gu,'$1')+' ';
-  if(!o.area&&!o.fresh){const c=clients().sort((a,b)=>b.name.length-a.name.length).find(a=>{const k=loose(a.name);return k&&(words.includes(' '+k+' ')||run.includes(' '+k+' ')||words.includes(' '+k+' s '))});
+  if(!o.area&&!o.fresh){const c=clientIn(s);
     if(c){o.area=c.id;if(!o.kind)take(/\s(?:for )?delivery(?=[\s,.:!])[,.:!]*/i,()=>o.kind='delivery')}else take(/\s(?:it['’]?s )?personal(?=[\s,.:!])[,.:!]*/i,()=>o.area='personal')}
   s=s.replace(/\s+/g,' ').replace(/\s+([,.!?])/g,'$1').replace(/^[\s,.:;-]+|[\s,:;.-]+$/g,'').replace(/^(?:and|to)\s+/i,'');
   o.title=s.replace(/^./u,c=>c.toUpperCase());return o}
 const BDISH=/\b(proposals?|pitch|tender|rfp|rfi|rfq|bid|intro(?:duction)?|leads?|prospects?|quote|coffee|lunch|dinner|meet|catch ?up|follow ?up|renewal|upsell|network)\b/i;
 const guess=(p,a)=>p.kind||(a&&a!='personal'?BDISH.test(p.title)?'bizdev':pref.get('kind','bizdev'):'');
-/* a task said to Siri; the file name holds when */
+/* starting with the word "event" makes an event: null when it isn't one, date '' when no day was given */
+const EV=/^\s*(?:(?:please|ok|okay|hey|add|create|new|an?)[\s,]+)*event\b[\s,:;.–-]*/i,WORKISH=/\b(work|client|conference|workshop|board|agm|webinar|seminar|summit|offsite|deadline|launch|trade show)\b/i,LATEISH=/\b(tonight|evening|night|dinner|drinks|party|gig|concert|theatre)\b/i;
+const M0=MRE.replace('(','(?:'),WD='(?:'+DAYS.join('|')+')',NO='(?:\\d{1,2}|'+Object.keys(NUM).join('|')+')',ORD='(?:st|nd|rd|th)?',TO='\\s*(?:to|until|till|through|and|-|–)\\s*(?:the )?',YR='(?:,? (?:20\\d\\d))?';
+const FIXED=`(?:${WD},? (?:the )?)?(?:(?:the )?\\d{1,2}${ORD}(?: of)? ${M0}${YR}|${M0} (?:the )?\\d{1,2}${ORD}${YR}|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)`,LOOSE=`(?:today|tonight|(?:the )?day after tomorrow|tomorrow|(?:(?:this|next|the) )?weekend|next week|${WD} the \\d{1,2}(?:st|nd|rd|th)|(?:(?:next|this) )?${WD}|in ${NO} (?:day|week|month)s?(?: time)?|the \\d{1,2}(?:st|nd|rd|th))`;
+function dayFrom(w,after){w=w.toLowerCase();const base=after||plus(0),num=x=>NUM[x]||+x,make=(y,m,d)=>{const x=new Date(y,m,d,12);return x.getMonth()==m&&x.getDate()==d?ymd(x):''},y0=+base.slice(0,4);let m;
+  const near=(mo,d)=>[y0,y0+1,y0+2,y0+3,y0+4].map(y=>make(y,mo,d)).find(x=>x&&x>=base)||'';
+  if(m=/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/.exec(w)){let d=+m[1],mo=+m[2];if(mo>12)[d,mo]=[mo,d];return m[3]?make(+m[3]+(m[3].length==2?2000:0),mo-1,d):near(mo-1,d)}
+  if(m=new RegExp(M0).exec(w)){const mo=MON.indexOf(m[0].slice(0,3)),y=/\b20\d\d\b/.exec(w),d=+/\b(\d{1,2})(?:st|nd|rd|th)?\b/.exec(w.replace(/\b20\d\d\b/,''))[1];return y?make(+y[0],mo,d):near(mo,d)}
+  if(/day after/.test(w))return plus(2);if(/tomorrow/.test(w))return plus(1);if(/today|tonight/.test(w))return plus(0);
+  const dow=local(base).getDay();
+  if(/weekend/.test(w)){const k=(6-dow+7)%7;return add(base,/next/.test(w)?k+7:k)}
+  if(m=/(\d{1,2})(?:st|nd|rd|th)/.exec(w)){for(let i=0;i<13;i++){const x=make(y0,0,1)&&new Date(y0,+base.slice(5,7)-1+i,1),d=make(x.getFullYear(),x.getMonth(),+m[1]);if(d&&d>=base)return d}return''}
+  if(m=/^in (\S+) (day|week|month)/.exec(w)){const k=num(m[1]);if(m[2]!='month')return plus(k*(m[2]=='week'?7:1));const x=today(),d=x.getDate();x.setDate(1);x.setMonth(x.getMonth()+k);return make(x.getFullYear(),x.getMonth(),Math.min(d,new Date(x.getFullYear(),x.getMonth()+1,0).getDate()))}
+  if(/next week/.test(w))return plus((8-dow)%7||7);
+  const i=DAYS.findIndex(d=>w.includes(d));if(i<0)return'';if(!after&&/next/.test(w))return plus(7-(dow+6)%7+(i+6)%7);return add(base,(i-dow+7)%7||7)}
+function hearEvent(text){if(!EV.test(text))return null;
+  const o=parse(text.replace(EV,''),{area:'',kind:'',urgency:'',due:''}),e={title:'',date:o.due,end:'',time:'',area:o.area,fresh:o.fresh,yearly:false};let s=' '+o.title.replace(/\b([ap])\.\s?m\b\.?/gi,'$1m')+' ';
+  const late=LATEISH.test(s),cut=(re,f)=>{const m=new RegExp(re,'i').exec(s);if(!m||f(m)===false)return false;s=s.slice(0,m.index)+' '+s.slice(m.index+m[0].length);return true};
+  cut('[\\s,]+(?:and )?(?:it )?(?:repeats |repeating )?(?:every year|each year|yearly|annually)\\b',()=>{e.yearly=true});
+  /* the time, without mistaking "14 to 16 March" for one */
+  const at=(h,m,half)=>{h=+h;m=+(m||0);if(h>23||m>59||half&&(h>12||!h))return false;if(/p/i.test(half||''))h=h%12+12;else if(/a/i.test(half||''))h%=12;else if(h&&h<12&&!/\bmorning\b/i.test(s)&&(h<8||late))h+=12;e.time=pad(h)+':'+pad(m)},n=x=>NUM[x.toLowerCase()]||+x;
+  cut('(?:\\b(?:at|from|between) )?(?<![\\w:/])(\\d{1,2})(?:[:.](\\d\\d))? ?(am|pm)?\\s*(?:to|until|till|and|-|–)\\s*(\\d{1,2})(?:[:.]\\d\\d)? ?(am|pm)\\b',m=>at(m[1],m[2],m[3]||(+m[1]%12>+m[4]%12?'am':m[5])))||
+  cut('(?:\\b(?:at|from) )?(?<![\\w:/])(\\d{1,2})(?:[:.](\\d\\d))? ?(am|pm)\\b',m=>at(m[1],m[2],m[3]))||
+  cut('(?:\\b(?:at|from) )?(?<![\\w:/])(\\d{1,2}):(\\d\\d)(?:\\s*(?:to|until|till|-|–)\\s*\\d{1,2}:\\d\\d)?\\b',m=>{if(m[1][0]=='0'){if(+m[2]>59)return false;e.time=m[1]+':'+m[2]}else return at(m[1],m[2])})||
+  cut(`(?:\\bat )?\\b(half|quarter) (past|to) (${NO})\\b`,m=>{const q=/half/i.test(m[1])?30:/to/i.test(m[2])?-15:15,h=n(m[3]);return q<0?at(h==1?12:h-1,45,h==1?'pm':''):at(h,q)})||
+  cut(`\\b(?:at )?(${NO}) o['’]?clock\\b`,m=>at(n(m[1])))||cut('\\b(?:at )?(?:noon|midday)\\b',()=>{e.time='12:00'})||
+  cut(`\\bat (${NO})(?=\\s*(?:$|[,.]|\\d|(?:on|this|next|tomorrow|today|tonight|in the|every|for|with|${WD})\\b))`,m=>at(n(m[1])));
+  cut('[\\s,]+in the (?:morning|afternoon|evening)\\b',()=>{});
+  /* the day or days */
+  const B='(?:\\b(?:on|from|for|at|starting|this|by|between)[\\s,]+)*(?<![\\w/])',Z='(?![\\w/])(?: (?:morning|afternoon|evening|night)\\b)?',span=m=>{const a=dayFrom(m[1]),b=a&&dayFrom(m[2],a);if(!b)return false;e.date=a;e.end=b>a?b:''},one=m=>{const d=dayFrom(m[1]);if(!d)return false;e.date=d;if(/weekend/i.test(m[1]))e.end=add(d,1)};
+  if(!e.date){
+    cut(`${B}(?:${WD},? )?(?:the )?(\\d{1,2})${ORD}${TO}(?:${WD},? (?:the )?)?(\\d{1,2})${ORD}(?: of)? (${M0}${YR})${Z}`,m=>{const b=dayFrom(m[2]+' '+m[3]);if(!b||+m[1]>+m[2])return false;e.date=b.slice(0,8)+pad(+m[1]);e.end=b>e.date?b:''})||
+    cut(`${B}(${M0}) (?:the )?(\\d{1,2})${ORD}${TO}(\\d{1,2})${ORD}(${YR})${Z}`,m=>{const b=dayFrom(m[1]+' '+m[3]+m[4]);if(!b||+m[2]>+m[3])return false;e.date=b.slice(0,8)+pad(+m[2]);e.end=b>e.date?b:''})||
+    cut(`${B}(${FIXED})${TO}(${FIXED}|${LOOSE})${Z}`,span)||cut(`${B}(${LOOSE})${TO}(${FIXED}|${LOOSE})${Z}`,span)||cut(`${B}(${FIXED})${Z}`,one)||cut(`${B}(${LOOSE})${Z}`,one)}
+  if(e.date&&!e.end)cut(`[\\s,]+for (${NO}) (day|night|week)s?\\b`,m=>{const k=n(m[1])*(/week/i.test(m[2])?7:1)-(/night/i.test(m[2])?0:1);e.end=k>0?add(e.date,k):''});
+  if(!e.area&&!e.fresh){const c=clientIn(s);if(c)e.area=c.id;else if(!cut('[\\s,]+(?:it[\'’]?s )?personal(?=[\\s,.!]*$)',()=>{e.area='personal'}))e.area=WORKISH.test(s)?'work':''}
+  s=s.replace(/\s+/g,' ').replace(/\s+([,.!?])/g,'$1').replace(/([,.])(?:\s*[,.])+/g,'$1');for(let was;was!=s;){was=s;s=s.replace(/^[\s,.:;–-]+|[\s,:;.–-]+$/g,'').replace(/^(?:for|on|called|is|to|about|and)\s+/i,'').replace(/\s+(?:on|at|from|for|is|the|and|this)$/i,'')}
+  if(/\b(birthday|anniversary)$/i.test(s)&&!e.end)e.yearly=true;if(e.yearly&&e.end&&apart(e.date,e.end)>300)e.yearly=false;
+  e.title=s.replace(/^./u,c=>c.toUpperCase())||'Event';return e}
+const evSays=e=>{const f=d=>local(d).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',...(d.slice(0,4)!=plus(0).slice(0,4)?{year:'numeric'}:{})});return e.title+', '+f(e.date)+(e.end?' to '+f(e.end):'')+(e.time?', '+new Date(e.date+'T'+e.time).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}):'')+(e.yearly?', every year':'')};
+/* a task or event said to Siri; the file name holds when */
 function spoken(text,name){const d=/^(\d{4})-?(\d\d)-?(\d\d)/.exec(name),day=d&&new Date(+d[1],d[2]-1,+d[3],12),when=Date.parse(name)||+day||Date.now();
-  said=+day||when;let p;try{p=hear(text.replace(/\s+/g,' ').slice(0,1000))}finally{said=null}
+  said=+day||when;let p,e;try{const t=text.replace(/\s+/g,' ').slice(0,1000);e=hearEvent(t);p=e?{title:t,area:'',kind:''}:hear(t)}finally{said=null}
+  if(e?.date&&!e.fresh)return{list:'events',title:e.title.slice(0,200),date:e.date,end:e.end,time:e.time,area:e.area||'personal',yearly:e.yearly,notes:e.title.length>200?text.slice(0,5000):'',created:Math.min(when,Date.now())};
   const a=p.fresh?'':p.area,full=p.title||text.replace(/\s+/g,' ');
   return{title:full.slice(0,300),area:a,kind:a=='personal'?'':guess(p,a),urgency:p.urgency||'soon',due:p.due||'',notes:full.length>300?text.slice(0,5000):'',done:0,created:Math.min(when,Date.now())}}
 let hand={},kFresh='';
-function quick(){const t=$('k-text').value,p=hear(t),w=world(),ctx=focus&&!isKind(focus)?focus:w=='personal'?'personal':'';kFresh=p.fresh||'';
-  const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h='<option value="">To sort</option>'+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option><option value="+new">Add a client…</option>`,sel=$('k-area');
-  if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=a;if(sel.selectedIndex<0)sel.value='';
+function quick(){const t=$('k-text').value,ev=hearEvent(t),p=ev||hear(t),w=world(),ctx=focus&&!isKind(focus)?focus:w=='personal'?'personal':'';kFresh=p.fresh||'';
+  const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h=(ev?'<option value="work">Work, no client</option>':'<option value="">To sort</option>')+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option><option value="+new">Add a client…</option>`,sel=$('k-area');
+  if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=a;if(sel.selectedIndex<0)sel.value=ev?(w=='work'?'work':'personal'):'';
+  $('k-urg').hidden=!!ev;$('qdh').textContent=ev?'New event':'What’s on your mind?';
+  if(ev){$('k-kind').hidden=true;if(hand.due!=null&&hand.due!=ev.date){ev.date=hand.due;ev.end=''}$('k-due').value=ev.date;ev.isEvent=true;$('k-as').textContent=ev.date?'Event: '+evSays(ev):'Which day is it? Say or pick a date.';return ev}
   $('k-kind').hidden=sel.value=='personal';$('k-kind').value=hand.kind??(p.kind||(isKind(focus)?focus:guess(p,sel.value)));
   $('k-urg').value=hand.urg??(p.urgency||'soon');$('k-due').value=hand.due??p.due;
-  $('k-as').textContent=!p.title?'Say who, when and if it’s urgent, or just the thought.':p.title!=t.trim()?'Saves as: '+p.title:sel.value?'':'No client spotted, so it will wait in To sort.';return p}
+  $('k-as').textContent=!p.title?'Say who, when and if it’s urgent, or just the thought. Start with “event” to add an event.':p.title!=t.trim()?'Saves as: '+p.title:sel.value?'':'No client spotted, so it will wait in To sort.';return p}
 function openQuick(){hand={};$('k-text').value=pref.get('draft','');quick();$('qd').showModal();$('k-text').focus()}
 function keepQuick(more){const p=quick();if(!p.title){$('k-text').focus();return}
   if(!ready||!gotA){$('k-as').textContent='Still connecting to your saved list. Try again in a moment.';return}
-  let a=$('k-area').value;const k=$('k-kind').value;if(a=='+fresh')a=addArea(kFresh,null,0);const id=newId('t'),text=$('k-text').value;
-  save(T,id,'set',{title:p.title,area:a,kind:a=='personal'?'':k||(a?'bizdev':''),urgency:$('k-urg').value,due:$('k-due').value,notes:'',done:0,created:Date.now()}).then(ok=>{if(!ok){pref.set('draft',text);return}say(a?'Added to '+area(a).name:'Added to sort later',()=>save(T,id,'delete'))});
+  if(p.isEvent&&!p.date){$('k-due').focus();return}
+  let a=$('k-area').value;const k=$('k-kind').value;if(a=='+fresh')a=addArea(kFresh,null,0);const id=newId(p.isEvent?'v':'t'),text=$('k-text').value;
+  if(p.isEvent)save(E,id,'set',{title:p.title.slice(0,200),date:p.date,end:p.end,time:p.time,area:a||'personal',yearly:p.yearly,notes:'',created:Date.now()}).then(ok=>{if(!ok){pref.set('draft',text);return}say('Event added: '+evSays(p),()=>save(E,id,'delete'))});
+  else save(T,id,'set',{title:p.title,area:a,kind:a=='personal'?'':k||(a?'bizdev':''),urgency:$('k-urg').value,due:$('k-due').value,notes:'',done:0,created:Date.now()}).then(ok=>{if(!ok){pref.set('draft',text);return}say(a?'Added to '+area(a).name:'Added to sort later',()=>save(T,id,'delete'))});
   pref.set('draft','');hand={};$('k-text').value='';if(more){quick();$('k-text').focus()}else $('qd').close()}
 $('plus').onclick=openQuick;$('k-text').oninput=()=>{pref.set('draft',$('k-text').value);quick()};
 for(const[i,k]of[['k-area','area'],['k-kind','kind'],['k-urg','urg'],['k-due','due']])$(i).onchange=()=>{const v=$(i).value;if(v=='+new'){quick();openArea(null);areaFor=$('k-area');return}hand[k]=v;if(k=='kind'&&v&&!isKind(focus))pref.set('kind',v);quick()};
@@ -324,7 +371,7 @@ function start(){
   E.onSnapshot(q=>{events=q.docs.map(d=>({...d.data(),id:d.id})).filter(e=>isDay(e.date)).map(e=>({...e,title:String(e.title??''),area:e.area||'work',end:isDay(e.end)&&e.end>e.date?e.end:''}));draw()});
   T.onSnapshot(q=>{tasks=q.docs.map(d=>norm({created:0,...d.data(),title:String(d.data().title??''),id:d.id}));draw()});
   S.watch(s=>{$('sync').textContent=$('y-state').textContent=syncText(s);note(s.kind=='auth'?s.message+' Tap “Sync and key” below, then “Use a new key”. Your changes are safe on this device.':s.kind=='bad_file'?s.message:'')});
-  S.spoken(spoken,l=>say(l.length>1?l.length+' tasks added from Siri':'From Siri: '+l[0].title.slice(0,60)));
+  S.spoken(spoken,l=>say(l.length>1?l.length+' added from Siri':(l[0].list=='events'?'Event from Siri: ':'From Siri: ')+l[0].title.slice(0,60)));
   S.sync()}
 if(S.connected())start();else setup();
 if('serviceWorker'in navigator&&location.protocol=='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -16,7 +16,7 @@ This repository holds only the app. The list itself is saved in a separate **pri
 - Everything is in one file, `data.json`, in the data repository. Each change becomes a commit, so there is a full history.
 - A copy stays on the device. Changes made without signal are sent later.
 - When two devices change different things, both are kept. When they change the same task, the later change wins.
-- A task said to Siri arrives as a small file in `inbox/`. The app turns it into a task, saves the list, then removes the file. The steps for the shortcut are in the app under “Sync and key”.
+- A task said to Siri arrives as a small file in `inbox/`. The app turns it into a task, or an event if it starts with the word “event”, saves the list, then removes the file. The steps for the shortcut are in the app under “Sync and key”.
 - The app refuses to save to a public repository.
 
 ## Files

@@ -93,19 +93,19 @@ window.FocusStore = (() => {
       if (dirty) { setState('busy', 'Still saving. It will try again soon.'); soon(5000); } else { setState('saved'); if (collect) try { const fresh = await inbox(repo, key); if (fresh) collect.done?.(fresh); } catch {} }
     } catch (e) { setState(e.code || 'busy', e.code ? e.message : 'Something went wrong while syncing. It will try again soon.'); }
   }
-  /* Siri leaves each spoken task as a file in inbox/. It joins the list first, and the file goes only once GitHub has the list.
+  /* Siri leaves each spoken thought as a file in inbox/. It joins the tasks or events first, and the file goes only once GitHub has the list.
      Its id comes from the file's name and contents (a name can come round again if the shortcut leaves out the time) and its _t from when it was said, so two devices collecting it make one task and later edits win. */
   let collect = null;
   async function inbox(repo, key) {
     const res = await call(repo, key, '/contents/inbox'); if (!res.ok) return;
     const files = (await res.json()).filter?.(f => f.type == 'file' && !/^(readme|\.)/i.test(f.name)).slice(0, 30) || [], fresh = [];
     for (const f of files) {
-      const id = 'siri-' + f.name.replace(/[^\w-]/g, '_') + '-' + f.sha.slice(0, 10), known = () => data.tasks[id] || data.deleted['tasks/' + id];
+      const id = 'siri-' + f.name.replace(/[^\w-]/g, '_') + '-' + f.sha.slice(0, 10), known = () => ['tasks', 'events'].some(l => data[l][id] || data.deleted[l + '/' + id]);
       if (!known()) {
         const r = await call(repo, key, '/git/blobs/' + f.sha); if (!r.ok) continue;
         const heard = unb64((await r.json()).content).replace(/^\uFEFF/, '').trim(), got = heard && collect(heard, f.name);
         if (ls.get('key') != key) return;
-        if (got && !known()) { data = merge(readLocal(), data); if (!known()) { data = { ...data, tasks: { ...data.tasks, [id]: { ...got, _t: got.created } } }; fresh.push(got); } }
+        if (got && !known()) { data = merge(readLocal(), data); if (!known()) { const { list = 'tasks', ...rec } = got; data = { ...data, [list]: { ...data[list], [id]: { ...rec, _t: rec.created } } }; fresh.push(got); } }
         if (got) continue;
       }
       if (dirty || fresh.length) continue;
