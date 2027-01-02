@@ -7,7 +7,7 @@ const isKind=id=>id=='bizdev'||id=='delivery',mine=t=>t.area=='personal',has=(id
 const norm=t=>urgentToday(sort(t));
 /* an urgent task with no date counts as due today, every day, until it is done or given a date */
 const urgentToday=t=>t.urgency=='urgent'&&!t.done&&(!t.due||t.auto)?{...t,due:plus(0),auto:true}:t;
-const sort=t=>t.area=='personal'?{...t,kind:''}:t.area=='bizdev'?{...t,area:'',kind:'bizdev'}:{...t,area:t.area||'',kind:isKind(t.kind)?t.kind:'delivery'};
+const sort=t=>t.area=='personal'?{...t,kind:''}:t.area=='bizdev'?{...t,area:'',kind:'bizdev'}:{...t,area:t.area||'',kind:isKind(t.kind)?t.kind:t.area?'delivery':''};
 const RANK={urgent:0,soon:1,later:2},LAB={urgent:'Urgent',soon:'Soon',later:'Later'};
 const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const plus=n=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+n);return ymd(d)};
@@ -25,7 +25,7 @@ $('group').value=pref.get('group','urgency');
 const area=id=>{const a={...BASE[id],...raw[id]};return{id,name:a.name||'Removed client',color:COLORS[a.color]?a.color:2,goal:+a.goal||0,created:+a.created||0,archived:!!a.archived}};
 const areas=()=>[...new Set([...Object.keys(BASE),...Object.keys(raw)])].map(area).filter(a=>!a.archived).sort((a,b)=>a.created-b.created);
 const clients=()=>areas().filter(a=>!(a.id in BASE));
-const col=t=>COLORS[area(t.area||t.kind).color][1],clientName=t=>t.area?area(t.area).name:'No client',kindName=t=>t.kind?area(t.kind).name:'';
+const col=t=>!t.area&&!t.kind?'#d3dad6':COLORS[area(t.area||t.kind).color][1],clientName=t=>t.area?area(t.area).name:'No client',kindName=t=>t.kind?area(t.kind).name:'';
 const inLens=t=>lens=='all'||(lens=='personal')==mine(t);
 const world=()=>focus?(focus=='personal'?'personal':'work'):lens;
 const score=t=>(t.due&&gap(t.due)<0?-10:t.due&&gap(t.due)==0?-5:0)+(RANK[t.urgency]??1);
@@ -45,8 +45,8 @@ function say(m,u){undo=u||null;$('toast').firstElementChild.textContent=m;$('toa
 
 /* typed shortcuts: #client !urgent @fri */
 const slug=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-function parse(s){
-  const o={area:$('area').value,kind:$('kind').value,urgency:$('urg').value,due:$('due').value};let ta,tk;
+function parse(s,base){
+  const o=base||{area:$('area').value,kind:$('kind').value,urgency:$('urg').value,due:$('due').value};let ta,tk;
   const eat=(re,f)=>{s=s.replace(re,(m,p,w)=>f(w)?p:m)};
   eat(/(^|\s)#(\p{L}[\p{L}\p{N}_-]*)(?=\s|$)/gu,w=>{const k=slug(w),all=areas().filter(a=>!isKind(a.id)),hit=a=>{o.area=a.id;o.fresh=null;ta=1;return true},e=all.find(a=>slug(a.name)==k);if(e)return hit(e);
     const kd=/^(bd|bizdev|businessdevelopment)$/.test(k)?'bizdev':k=='delivery'?k:['bizdev','delivery'].find(i=>slug(area(i).name)==k);if(kd){o.kind=kd;tk=1;return true}
@@ -99,7 +99,7 @@ function place(items,cx,cy,R,boxes){ /* greedy: try spots along each task's ring
   return out}
 function drawRadar(){
   const W=$('radar').clientWidth;if(!W)return;
-  const R=Math.min(W-8,620)/2,cx=W/2,cy=R+32,H=cy+R+(lens=='all'?28:8),ks=slices(),span=SPAN[ks.length],all=open().filter(inLens),rad=d=>d*Math.PI/180;
+  const R=Math.min(W-8,620)/2,cx=W/2,cy=R+32,H=cy+R+(lens=='all'?28:8),ks=slices(),span=SPAN[ks.length],all=open().filter(t=>inLens(t)&&(mine(t)||t.kind)),rad=d=>d*Math.PI/180;
   const wedge=k=>{const[a,b]=span[k],f=`fill="color-mix(in srgb,${COLORS[area(k).color][1]} 32%,var(--bg))" data-go="${k}" data-k="w-${k}" tabindex="0" role="button" aria-label="Focus on ${esc(area(k).name)}"`,e=b-a>=360?b-.01:b,P=d=>`${cx+R*Math.cos(rad(d))} ${cy+R*Math.sin(rad(d))}`;
     return`<path ${f} d="M${cx} ${cy}L${P(a)}A${R} ${R} 0 ${e-a>180?1:0} 1 ${P(e)}Z"/>`};
   const rings=[['Today',.34],['Next 7 days',.68],['Later',1]],boxes=[[cx-9,cy-9,cx+9,cy+9]];
@@ -125,16 +125,21 @@ function drawHero(){
 <div class="acts"><button class="main" data-k="fin" data-tick="${esc(t.id)}">Mark done</button>${s.o.length>1?`<button class="edge" data-k="skip" data-skip="${esc(t.id)}">Skip for now</button>`:''}<button class="edge" data-k="hedit" data-edit="${esc(t.id)}">Edit</button></div>`:`<p class="now">Nothing open here</p><p>Add the next step below to keep this moving.</p>`}
 <div class="foot"><div class="clock"><output id="clock">${clock()}</output><button class="edge" data-k="timer" data-timer>${timer.end?'Pause':secs()<1500&&secs()?'Resume':'Start timer'}</button>${timer.end||secs()<1500?'<button data-k="reset" data-reset>Reset</button>':''}</div><div>${pips(a,s.wk)}<div><small>${lastText(s)}</small></div></div></div>${quiet.length?`<p style="margin:20px 0 0"><b>No next step yet for:</b> ${esc(quiet.join(', '))}</p>`:''}</div>`}
 const kindShort=t=>({'Business development':'BD',Delivery:'Del'})[kindName(t)]||kindName(t);
-const rowHtml=t=>`<li class="${t.done?'done':''}" style="--c:${col(t)}"><button class="tick" data-k="t-${esc(t.id)}" data-tick="${esc(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${esc(t.title)}"><i>${t.done?'✓':''}</i></button><div class="row" data-edit="${esc(t.id)}"><button class="ttl" data-k="e-${esc(t.id)}" data-edit="${esc(t.id)}">${esc(t.title)}${t.notes?`<span class="note">${esc(t.notes)}</span>`:''}</button><span class="tags">${t.due&&!t.done?`<span class="${gap(t.due)<0?'late':''}">${dueText(t.due)}</span>`:''}${t.done?`<span>${new Date(t.done).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span>`:`<button class="u ${LAB[t.urgency]?t.urgency:'soon'}" data-k="u-${esc(t.id)}" data-urg="${esc(t.id)}" aria-haspopup="menu" aria-label="Urgency: ${LAB[t.urgency]||'Soon'}. Change">${LAB[t.urgency]||'Soon'}</button>`}${mine(t)||isKind(focus)?'':`<abbr title="${esc(kindName(t))}">${esc(kindShort(t))}</abbr>`}${world()=='personal'||focus&&!isKind(focus)?'':t.area?`<em>${esc(clientName(t))}</em>`:'<span class="late">No client</span>'}</span></button>${focus&&!t.done&&queue()[0]?.id!=t.id?`<button data-k="p-${esc(t.id)}" data-pin="${esc(t.id)}">Do next</button>`:''}</li>`;
+const rowHtml=t=>`<li class="${t.done?'done':''}" style="--c:${col(t)}"><button class="tick" data-k="t-${esc(t.id)}" data-tick="${esc(t.id)}" aria-label="${t.done?'Reopen':'Finish'} ${esc(t.title)}"><i>${t.done?'✓':''}</i></button><div class="row" data-edit="${esc(t.id)}"><button class="ttl" data-k="e-${esc(t.id)}" data-edit="${esc(t.id)}">${esc(t.title)}${t.notes?`<span class="note">${esc(t.notes)}</span>`:''}</button><span class="tags">${t.due&&!t.done?`<span class="${gap(t.due)<0?'late':''}">${dueText(t.due)}</span>`:''}${t.done?`<span>${new Date(t.done).toLocaleDateString(undefined,{day:'numeric',month:'short'})}</span>`:`<button class="u ${LAB[t.urgency]?t.urgency:'soon'}" data-k="u-${esc(t.id)}" data-urg="${esc(t.id)}" aria-haspopup="menu" aria-label="Urgency: ${LAB[t.urgency]||'Soon'}. Change">${LAB[t.urgency]||'Soon'}</button>`}${mine(t)||isKind(focus)||!t.kind?'':`<abbr title="${esc(kindName(t))}">${esc(kindShort(t))}</abbr>`}${world()=='personal'||focus&&!isKind(focus)?'':t.area?`<em>${esc(clientName(t))}</em>`:'<span class="late nc">No client</span>'}</span></div>${focus&&!t.done&&queue()[0]?.id!=t.id?`<button data-k="p-${esc(t.id)}" data-pin="${esc(t.id)}">Do next</button>`:''}</li>`;
+/* one or two taps give a captured thought its client and type */
+let half={};
+function sortHtml(t){const id=esc(t.id);if(half[t.id])return`<div class="sorts">${['bizdev','delivery'].map(k=>`<button data-k="sk-${id}-${k}" data-sortk="${k}" data-id="${id}" style="--c:${COLORS[area(k).color][1]}">${esc(area(k).name)}</button>`).join('')}<button class="pl" data-k="sb-${id}" data-sortk="" data-id="${id}">Back</button></div>`;
+  return`<div class="sorts">${[...clients(),area('personal')].map(a=>`<button data-k="sa-${id}-${esc(a.id)}" data-sorta="${esc(a.id)}" data-id="${id}" style="--c:${COLORS[a.color][1]}">${esc(a.name)}</button>`).join('')}<button class="pl" data-k="sn-${id}" data-edit="${id}">Other…</button></div>`}
+function sortTo(id,a,k){delete half[id];const t=tasks.find(t=>t.id==id);if(!t)return;const was={area:t.area,kind:t.kind};save(T,id,'update',{area:a,kind:a=='personal'?'':k}).then(ok=>ok&&say('Moved to '+area(a).name+(a=='personal'?'':', '+area(k).name.toLowerCase()),()=>save(T,id,'update',was)))}
 function drawList(){
   const fk=$('fk').hidden?'':$('fk').value;let g=$('group').value;if(g=='area'&&focus&&!isKind(focus)||g=='kind'&&isKind(focus))g='urgency';
   const pass=t=>(focus?has(focus,t):inLens(t))&&(!fk||t.kind==fk);
   const o=open().filter(pass),d=tasks.filter(t=>t.done&&pass(t)).sort((a,b)=>b.done-a.done);
   const key=t=>{if(g=='area')return clientName(t);if(g=='kind')return mine(t)?area('personal').name:kindName(t);if(g=='due'){if(!t.due)return'No date';const x=gap(t.due);return x<0?'Late':x==0?'Today':x<7?'Next 7 days':'After that'}return LAB[t.urgency]||'Soon'};
   const ord=g=='due'?['Late','Today','Next 7 days','After that','No date']:g=='area'?['No client',...clients().map(a=>a.name),area('personal').name]:g=='kind'?['bizdev','delivery','personal'].map(i=>area(i).name):Object.values(LAB);
-  const m={};o.forEach(t=>(m[key(t)]??=[]).push(t));
+  const m={},pile=o.filter(t=>!t.area);o.forEach(t=>t.area&&(m[key(t)]??=[]).push(t));
   $('list').innerHTML=(gotT&&!o.length?`<div class="empty"><b>${fk?'No open tasks match':tasks.length?'All clear':'Your list is empty'}</b>${fk?'Try a different type of work.':tasks.length?'Everything here is finished.':'Add your first task above. It will appear on the radar, closer to the middle as its date approaches. Tap a slice or a client to hide the rest.'}</div>`:'')+
-    Object.keys(m).sort((a,b)=>ord.indexOf(a)-ord.indexOf(b)).map(k=>`<section><h3>${esc(k)} <span>${m[k].length}</span></h3><ul>${m[k].map(rowHtml).join('')}</ul></section>`).join('')+
+    (pile.length?`<section class="pile"><h3>To sort <span>${pile.length}</span></h3><ul>${pile.map(t=>rowHtml(t).replace(/<\/li>$/,sortHtml(t)+'</li>')).join('')}</ul></section>`:'')+Object.keys(m).sort((a,b)=>ord.indexOf(a)-ord.indexOf(b)).map(k=>`<section><h3>${esc(k)} <span>${m[k].length}</span></h3><ul>${m[k].map(rowHtml).join('')}</ul></section>`).join('')+
     (showDone&&d.length?`<section><h3>Finished <span>${d.length}</span></h3><ul>${d.slice(0,doneMax).map(rowHtml).join('')}</ul>${d.length>doneMax?'<button data-k="older" data-older>Show older</button>':''}</section>`:'');
   $('more').hidden=!d.length;$('more').textContent=showDone?'Hide finished':`Show ${d.length} finished`}
 function fill(sel,keep,only){let v=keep??sel.value;const w=only?world():'all',as=w=='personal'?[]:clients();if(w!='work')as.push(area('personal'));
@@ -185,6 +190,47 @@ function route(){const m=/^#focus-(.+)$/.exec(location.hash),was=focus;focus=m?m
 const goTo=id=>{location.hash=id=='events'?id:id?'focus-'+id:'all';scrollTo(0,0)};
 
 /* actions */
+/* quick add: reads a thought the way it would be said aloud */
+const DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'],MON=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'],NUM={a:1,an:1,one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+const MRE='(january|jan|february|feb|march|mar|april|apr|may|june|jun|july|jul|august|aug|september|sept|sep|october|oct|november|nov|december|dec)';
+function dayOf(n,m){const i=MON.indexOf(m.slice(0,3).toLowerCase()),now=new Date();n=+n;for(let y=now.getFullYear();y<now.getFullYear()+2;y++){const d=new Date(y,i,n,12);if(d.getMonth()==i&&d.getDate()==n&&ymd(d)>=plus(0))return ymd(d)}return''}
+function hear(text){
+  const o=parse(text,{area:'',kind:'',urgency:'',due:''});let s=' '+o.title+' ';
+  s=s.replace(/^\s*(?:(?:please|ok|okay|hey)[\s,]+)*(?:remind me to|remember to|i(?: need|'ve got|’ve got| have) to|i must|don['’]?t forget to|(?:add|new) (?:a )?task(?: to)?:?|to ?do:?)\s+/i,' ');
+  /* take a phrase out of the title when it is clearly an aside: at either end, or after "by", "on" and so on */
+  const take=(re,f,free)=>{s=s.replace(re,(m,...a)=>{const at=a.find(x=>typeof x=='number'),v=f(...a);if(!v)return m;const edge=!s.slice(0,at).trim()||!s.slice(at+m.length).replace(/[.,!]/g,'').trim();return free||edge||/^\s*(by|on|due|before|for|next|in)\s/i.test(m)?' ':m})};
+  take(/\s(?:it['’]?s |very |really )?(?:urgent(?:ly)?|asap|a\.s\.a\.p\.?|high priority)(?=[\s,.:!])[,.:!]*/i,()=>o.urgency||='urgent');
+  take(/\s(?:no rush|no hurry|low priority|whenever|not urgent)(?=[\s,.:!])[,.:!]*/i,()=>o.urgency='later');
+  const P='\\s(?:(?:due|by|on|before|for|this)\\s+)*',E='(?=[\\s,.!?])[,]?',R=b=>new RegExp(P+b+E,'i'),when=(re,f,free)=>{if(!o.due)take(re,(...a)=>o.due=f(...a),free)};
+  when(R('(?:the )?day after tomorrow'),()=>plus(2),1);when(R('(today|tonight|tomorrow)'),w=>plus(/tomorrow/i.test(w)?1:0),1);
+  when(R('(\\d{1,2})(?:st|nd|rd|th)?(?: of)? '+MRE),dayOf,1);when(R(MRE+' (?:the )?(\\d{1,2})(?:st|nd|rd|th)?'),(m,d)=>dayOf(d,m),1);
+  when(new RegExp('\\sin (\\d{1,2}|'+Object.keys(NUM).join('|')+') (day|week)s?(?: time)?'+E,'i'),(n,u)=>plus((NUM[n.toLowerCase()]||+n)*(/week/i.test(u)?7:1)),1);
+  when(R('next week'),()=>plus((8-new Date().getDay())%7||7));
+  when(R('next ('+DAYS.join('|')+')'),w=>{const t=(new Date().getDay()+6)%7;return plus(7-t+(DAYS.indexOf(w.toLowerCase())+6)%7)},1);
+  when(R('('+DAYS.join('|')+')'),w=>plus((DAYS.indexOf(w.toLowerCase())-new Date().getDay()+7)%7||7));
+  if(!o.kind)take(/\s(?:for )?(?:bd|b\.d\.|biz ?dev|business development)(?=[\s,.:!])[,.:!]*/i,()=>o.kind='bizdev',1);
+  const loose=x=>x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim(),words=' '+loose(s)+' ',run=' '+loose(s).replace(/\b(\p{L}) (?=\p{L}\b)/gu,'$1')+' ';
+  if(!o.area&&!o.fresh){const c=clients().sort((a,b)=>b.name.length-a.name.length).find(a=>{const k=loose(a.name);return k&&(words.includes(' '+k+' ')||run.includes(' '+k+' ')||words.includes(' '+k+' s '))});
+    if(c){o.area=c.id;if(!o.kind)take(/\s(?:for )?delivery(?=[\s,.:!])[,.:!]*/i,()=>o.kind='delivery')}else take(/\s(?:it['’]?s )?personal(?=[\s,.:!])[,.:!]*/i,()=>o.area='personal')}
+  s=s.replace(/\s+/g,' ').replace(/\s+([,.!?])/g,'$1').replace(/^[\s,.:;-]+|[\s,:;.-]+$/g,'').replace(/^(?:and|to)\s+/i,'');
+  o.title=s.replace(/^./u,c=>c.toUpperCase());return o}
+const BDISH=/\b(proposals?|pitch|tender|rfp|rfi|rfq|bid|intro(?:duction)?|leads?|prospects?|quote|coffee|lunch|dinner|meet|catch ?up|follow ?up|renewal|upsell|network)\b/i;
+let hand={},kFresh='';
+function quick(){const t=$('k-text').value,p=hear(t),w=world(),ctx=focus&&!isKind(focus)?focus:w=='personal'?'personal':'';kFresh=p.fresh||'';
+  const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h='<option value="">To sort</option>'+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option>`,sel=$('k-area');
+  if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=a;if(sel.selectedIndex<0)sel.value='';
+  $('k-kind').hidden=sel.value=='personal';$('k-kind').value=hand.kind??(p.kind||(isKind(focus)?focus:sel.value&&sel.value!='personal'?BDISH.test(p.title)?'bizdev':pref.get('kind','bizdev'):''));
+  $('k-urg').value=hand.urg??(p.urgency||'soon');$('k-due').value=hand.due??p.due;
+  $('k-as').textContent=!p.title?'Say who, when and if it’s urgent, or just the thought.':p.title!=t.trim()?'Saves as: '+p.title:sel.value?'':'No client spotted, so it will wait in To sort.';return p}
+function openQuick(){hand={};$('k-text').value=pref.get('draft','');quick();$('qd').showModal();$('k-text').focus()}
+function keepQuick(more){const p=quick();if(!p.title){$('k-text').focus();return}
+  let a=$('k-area').value;const k=$('k-kind').value;if(a=='+fresh')a=addArea(kFresh,null,0);const id=newId('t'),text=$('k-text').value;
+  save(T,id,'set',{title:p.title,area:a,kind:a=='personal'?'':k||(a?'bizdev':''),urgency:$('k-urg').value,due:$('k-due').value,notes:'',done:0,created:Date.now()}).then(ok=>{if(!ok){pref.set('draft',text);return}say(a?'Added to '+area(a).name:'Added to sort later',()=>save(T,id,'delete'))});
+  pref.set('draft','');hand={};$('k-text').value='';if(more){quick();$('k-text').focus()}else $('qd').close()}
+$('plus').onclick=openQuick;$('k-text').oninput=()=>{pref.set('draft',$('k-text').value);quick()};
+for(const[i,k]of[['k-area','area'],['k-kind','kind'],['k-urg','urg'],['k-due','due']])$(i).onchange=()=>{hand[k]=$(i).value;quick()};
+$('qf').onsubmit=e=>{e.preventDefault();keepQuick()};$('k-more').onclick=()=>keepQuick(true);$('k-no').onclick=()=>{pref.set('draft','');$('qd').close()};
+
 /* urgency menu */
 let menuFor=null,menuY=0;
 function openMenu(b){const t=tasks.find(t=>t.id==b.dataset.urg);if(!t)return;menuFor=t.id;menuY=scrollY;const m=$('um');
@@ -205,7 +251,9 @@ $('sw').innerHTML=COLORS.map(([l,c],i)=>`<label><input type="radio" name="col" i
 function openArea(id,v){areaEdit=id;areaFor=null;const used=areas().map(a=>a.color),free=COLORS.findIndex((_,i)=>!used.includes(i)),a=id?area(id):{name:'',goal:0,color:free<0?2:free};v??=[a.name,a.goal,a.color];
   $('adh').textContent=id?'Edit '+a.name:'Add a client';$('a-name').value=v[0];$('a-goal').value=v[1];$('col-'+v[2]).checked=true;$('a-err').hidden=true;$('a-del').hidden=!id||id in BASE;$('ad').showModal()}
 document.addEventListener('click',e=>{const b=e.target.closest('button,[data-dot],[data-go],[data-edit]');if(!b)return;const d=b.dataset;
-  if(d.urg)openMenu(b);else if(d.set2)pickUrgency(d.set2);else if(d.go)goTo(d.go);else if(d.dot){sel=d.dot;drawRadar();document.querySelector(`[data-k="d-${CSS.escape(sel)}"]`)?.focus({preventScroll:true})}else if(d.focus){const t=tasks.find(t=>t.id==d.focus);if(t){goTo(mine(t)?'personal':t.area||t.kind);route();pin=t.id;draw()}}else if('back'in d)goTo();else if(d.set)openArea(d.set);else if('new'in d)openArea(null);
+  if(d.sorta){const t=tasks.find(t=>t.id==d.id);if(d.sorta=='personal'||t?.kind)sortTo(d.id,d.sorta,t?.kind);else{half[d.id]=d.sorta;drawList();document.querySelector(`[data-k="sk-${CSS.escape(d.id)}-bizdev"]`)?.focus({preventScroll:true})}}
+  else if('sortk'in d){if(d.sortk)sortTo(d.id,half[d.id],d.sortk);else{delete half[d.id];drawList()}}
+  else if(d.urg)openMenu(b);else if(d.set2)pickUrgency(d.set2);else if(d.go)goTo(d.go);else if(d.dot){sel=d.dot;drawRadar();document.querySelector(`[data-k="d-${CSS.escape(sel)}"]`)?.focus({preventScroll:true})}else if(d.focus){const t=tasks.find(t=>t.id==d.focus);if(t){goTo(mine(t)?'personal':t.area||t.kind);route();pin=t.id;draw()}}else if('back'in d)goTo();else if(d.set)openArea(d.set);else if('new'in d)openArea(null);
   else if(d.tick)toggle(d.tick);else if(d.edit)openTask(d.edit);
   else if(d.skip){pin=null;skipped=skipped.filter(i=>i!=d.skip).concat(d.skip);draw()}
   else if(d.pin){pin=d.pin;draw();scrollTo({top:0})}
@@ -248,7 +296,7 @@ $('af').onsubmit=e=>{e.preventDefault();const name=$('a-name').value.trim(),goal
 $('a-del').onclick=()=>{const c=open(areaEdit).length,a=area(areaEdit);if(c)return areaErr(`${n(c,'open task')} still here. Finish, move or delete ${c==1?'it':'them'} first.`);
   $('ad').close();const{id,...r}=a;save(A,id,'set',{...r,archived:true}).then(ok=>ok&&say(a.name+' removed',()=>save(A,id,'set',r)))};
 addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&e.target.closest?.('svg [data-k]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;const typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
-  if(e.key=='Escape'){if(typing)e.target.blur();else if(focus)goTo()}else if(evOpen){if(!typing&&e.key=='n'){e.preventDefault();openEv(null)}}else if(!typing&&e.key=='n'){e.preventDefault();$('title').focus()}});
+  if(e.key=='Escape'){if(typing)e.target.blur();else if(focus)goTo()}else if(evOpen){if(!typing&&e.key=='n'){e.preventDefault();openEv(null)}}else if(!typing&&e.key=='n'){e.preventDefault();openQuick()}});
 addEventListener('hashchange',route);
 $('kind').onchange=()=>{if(!isKind(focus))pref.set('kind',$('kind').value);hint()};$('fk').onchange=drawList;$('kind').value=pref.get('kind','bizdev');
 let day=plus(0);
@@ -258,10 +306,10 @@ setInterval(()=>{if(timer.end&&secs()==0){timer={left:1500,end:0};pref.set('time
 const note=m=>{$('status').hidden=!m;$('status').firstElementChild.textContent=m||''},S=FocusStore;
 const owner=(/^([\w-]+)\.github\.io$/.exec(location.hostname)||[])[1]||'';
 $('s-link').href='https://github.com/settings/personal-access-tokens/new?name=Focus+list&description=Lets+Focus+list+save+to+one+private+repository&contents=write'+(owner?'&target_name='+encodeURIComponent(owner):'');
-function setup(why){$('setup').hidden=false;$('app').hidden=true;note('');if(why)$('s-why').textContent=why;$('s-repo').value||=S.repo()||(owner?owner+'/focus-list-data':'')}
+function setup(why){$('plus').hidden=true;$('setup').hidden=false;$('app').hidden=true;note('');if(why)$('s-why').textContent=why;$('s-repo').value||=S.repo()||(owner?owner+'/focus-list-data':'')}
 $('s-show').onchange=()=>$('s-key').type=$('s-show').checked?'text':'password';
 $('s-form').onsubmit=async e=>{e.preventDefault();const b=$('s-go');b.disabled=true;b.textContent='Connecting…';$('s-err').hidden=true;
-  try{await S.connect($('s-repo').value,$('s-key').value);$('s-key').value='';$('s-show').checked=false;$('s-key').type='password';$('setup').hidden=true;$('app').hidden=false;start()}
+  try{await S.connect($('s-repo').value,$('s-key').value);$('s-key').value='';$('s-show').checked=false;$('s-key').type='password';$('setup').hidden=true;$('app').hidden=$('plus').hidden=false;start()}
   catch(x){$('s-err').textContent=x.message;$('s-err').hidden=false}
   b.disabled=false;b.textContent='Connect'};
 const syncText=s=>({saved:'Saved to GitHub at '+new Date(s.at).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}),saving:'Saving…',idle:'Checking for changes…'})[s.kind]||s.message;
