@@ -25,7 +25,7 @@ const server = http.createServer((q, r) => { const f = path.join(root, q.url.spl
   const join = async (d, repo, key) => { await d.p.fill('#s-repo', repo); await d.p.fill('#s-key', key); await d.p.click('#s-go'); await d.p.waitForFunction(() => !document.querySelector('#s-go').disabled); return (await d.p.isVisible('#s-err')) ? d.p.locator('#s-err').innerText() : ''; };
   const settle = d => d.p.evaluate(async () => { for (let i = 0; i < 40; i++) { await FocusStore.sync(); if (!FocusStore.unsaved()) return; await new Promise(r => setTimeout(r, 200)); } throw Error('did not settle: ' + JSON.stringify(FocusStore.state())); });
   const list = d => d.p.$$eval('#list .ttl', x => x.map(e => e.firstChild.data).sort());
-  const add = async (d, t) => { await d.p.fill('#title', t); await d.p.press('#title', 'Enter'); };
+  const add = async (d, t) => { await d.p.click('#plus'); await d.p.fill('#k-text', t); await d.p.press('#k-text', 'Enter'); };
   const ok = m => console.log('ok  ' + m);
 
   const A = await device(), B = await device();

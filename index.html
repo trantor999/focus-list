@@ -26,12 +26,6 @@
 <section id="events" class="wrap" hidden aria-label="Events"><div class="bar"><div class="seg" role="group" aria-label="Show events as" id="evv"><button data-v="list">List</button><button data-v="cal">Calendar</button></div>
 <select id="evw" aria-label="Whose events"></select><button class="solid" data-newev>Add event</button></div><div id="evs"></div></section>
 <main class="wrap" id="tasks">
-<form id="add" autocomplete="off"><input id="title" aria-label="New task" placeholder="Add a task" maxlength="300">
-<select id="area" aria-label="Client"></select>
-<select id="kind" aria-label="Type of work"><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
-<select id="urg" aria-label="Urgency"><option value="urgent">Urgent</option><option value="soon" selected>Soon</option><option value="later">Later</option></select>
-<input id="due" type="date" aria-label="Due date"><button class="solid">Add task</button></form>
-<p id="hint" aria-live="polite"></p>
 <div class="tools"><select id="fk" aria-label="Filter by type of work"><option value="">Any type</option><option value="bizdev">Business development</option><option value="delivery">Delivery</option></select>
 <select id="group" aria-label="Group by"><option value="urgency">Group by urgency</option><option value="due">Group by due date</option><option value="area">Group by client</option><option value="kind">Group by type</option></select></div>
 <div id="list"></div><button id="more" hidden></button>

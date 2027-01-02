@@ -43,10 +43,8 @@ h1{font-size:32px;line-height:1.05;font-weight:800;margin:0;letter-spacing:-.02e
 .foot{display:flex;flex-wrap:wrap;gap:14px 44px;align-items:flex-end}
 .clock{display:flex;align-items:center;gap:8px}.clock output{font-size:36px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums}
 /* add + list */
-#add{display:flex;flex-wrap:wrap;gap:8px;padding-block:22px 4px}#add>*{flex:1 1 125px;width:auto}#add #title{flex:5 1 260px}#add #kind{flex-basis:225px}#add #due{flex-basis:155px}#add button{flex:0 1 auto}
 .split{display:flex;width:100%;height:12px;border:2px solid var(--dark);border-radius:2px;margin:8px 0 4px}.split i{background:var(--dark)}
-#hint{font-size:14px;color:var(--soft);margin:4px 0 18px}
-.tools{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}.tools input{flex:1 1 200px;width:auto}.tools select{flex:0 1 190px;width:auto}
+.tools{display:flex;flex-wrap:wrap;gap:8px;margin:22px 0 6px}.tools select{flex:0 1 190px;width:auto}
 section h3{font-size:20px;margin:26px 0 4px;display:flex;align-items:center;gap:10px}section h3 span{color:var(--soft);font-weight:400}
 /* events */
 #next{grid-column:1/-1;background:var(--field);border-radius:8px;margin-bottom:8px}#next button{width:100%;min-height:52px;padding:4px 16px;text-align:left}

@@ -45,8 +45,8 @@ function say(m,u){undo=u||null;$('toast').firstElementChild.textContent=m;$('toa
 
 /* typed shortcuts: #client !urgent @fri */
 const slug=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
-function parse(s,base){
-  const o=base||{area:$('area').value,kind:$('kind').value,urgency:$('urg').value,due:$('due').value};let ta,tk;
+function parse(s,o){
+  let ta,tk;
   const eat=(re,f)=>{s=s.replace(re,(m,p,w)=>f(w)?p:m)};
   eat(/(^|\s)#(\p{L}[\p{L}\p{N}_-]*)(?=\s|$)/gu,w=>{const k=slug(w),all=areas().filter(a=>!isKind(a.id)),hit=a=>{o.area=a.id;o.fresh=null;ta=1;return true},e=all.find(a=>slug(a.name)==k);if(e)return hit(e);
     const kd=/^(bd|bizdev|businessdevelopment)$/.test(k)?'bizdev':k=='delivery'?k:['bizdev','delivery'].find(i=>slug(area(i).name)==k);if(kd){o.kind=kd;tk=1;return true}
@@ -55,10 +55,6 @@ function parse(s,base){
   eat(/(^|\s)!(urgent|soon|later)(?=\s|$)/gi,w=>o.urgency=w.toLowerCase());
   eat(/(^|\s)@(today|tomorrow|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*)(?=\s|$)/gi,w=>{w=w.toLowerCase();if(w=='today')return o.due=plus(0);if(w=='tomorrow')return o.due=plus(1);const i=['sun','mon','tue','wed','thu','fri','sat'].indexOf(w.slice(0,3));return o.due=plus((i-new Date().getDay()+7)%7||7)});
   o.title=s.replace(/\s+/g,' ').trim();return o}
-function hint(){const v=$('title').value;
-  if(!/(^|\s)[#!@]\S/.test(v)){if($('urg').value=='urgent'&&!$('due').value){$('hint').textContent='Urgent tasks count as due today unless you pick a date.';return}
-    $('hint').textContent=world()=='personal'?'Shortcuts while typing: !urgent, @fri':'Shortcuts while typing: #client, #bd or #delivery, !urgent, @fri';return}
-  const p=parse(v);$('hint').textContent=`${p.fresh?'New client '+p.fresh:p.area?area(p.area).name:'No client chosen'}, ${p.area=='personal'&&!p.fresh?'':area(p.kind).name.toLowerCase()+', '}${LAB[p.urgency].toLowerCase()}${p.urgency=='urgent'&&!p.due?', due today':p.due?', due '+local(p.due).toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'}):''}: ${p.title||'…'}`}
 function addArea(name,color,goal){
   const old=Object.keys(raw).map(area).find(a=>a.archived&&slug(a.name)==slug(name)),id=old?.id||newId('c');
   if(color==null){const used=areas().map(a=>a.color);color=COLORS.findIndex((_,i)=>!used.includes(i));if(color<0)color=2+used.length%6}
@@ -138,16 +134,15 @@ function drawList(){
   const key=t=>{if(g=='area')return clientName(t);if(g=='kind')return mine(t)?area('personal').name:kindName(t);if(g=='due'){if(!t.due)return'No date';const x=gap(t.due);return x<0?'Late':x==0?'Today':x<7?'Next 7 days':'After that'}return LAB[t.urgency]||'Soon'};
   const ord=g=='due'?['Late','Today','Next 7 days','After that','No date']:g=='area'?['No client',...clients().map(a=>a.name),area('personal').name]:g=='kind'?['bizdev','delivery','personal'].map(i=>area(i).name):Object.values(LAB);
   const m={},pile=o.filter(t=>!t.area);o.forEach(t=>t.area&&(m[key(t)]??=[]).push(t));
-  $('list').innerHTML=(gotT&&!o.length?`<div class="empty"><b>${fk?'No open tasks match':tasks.length?'All clear':'Your list is empty'}</b>${fk?'Try a different type of work.':tasks.length?'Everything here is finished.':'Add your first task above. It will appear on the radar, closer to the middle as its date approaches. Tap a slice or a client to hide the rest.'}</div>`:'')+
+  $('list').innerHTML=(gotT&&!o.length?`<div class="empty"><b>${fk?'No open tasks match':tasks.length?'All clear':'Your list is empty'}</b>${fk?'Try a different type of work.':tasks.length?'Everything here is finished.':'Tap + Task to add your first. It will appear on the radar, closer to the middle as its date approaches. Tap a slice or a client to hide the rest.'}</div>`:'')+
     (pile.length?`<section class="pile"><h3>To sort <span>${pile.length}</span></h3><ul>${pile.map(t=>rowHtml(t).replace(/<\/li>$/,sortHtml(t)+'</li>')).join('')}</ul></section>`:'')+Object.keys(m).sort((a,b)=>ord.indexOf(a)-ord.indexOf(b)).map(k=>`<section><h3>${esc(k)} <span>${m[k].length}</span></h3><ul>${m[k].map(rowHtml).join('')}</ul></section>`).join('')+
     (showDone&&d.length?`<section><h3>Finished <span>${d.length}</span></h3><ul>${d.slice(0,doneMax).map(rowHtml).join('')}</ul>${d.length>doneMax?'<button data-k="older" data-older>Show older</button>':''}</section>`:'');
   $('more').hidden=!d.length;$('more').textContent=showDone?'Hide finished':`Show ${d.length} finished`}
-function fill(sel,keep,only){let v=keep??sel.value;const w=only?world():'all',as=w=='personal'?[]:clients();if(w!='work')as.push(area('personal'));
-  if(!only&&raw[v]?.archived)as.push(area(v));if(!as.some(a=>a.id==v))v=w=='personal'?'personal':'';
+function fill(sel,keep){let v=keep??sel.value;const as=[...clients(),area('personal')];
+  if(raw[v]?.archived)as.push(area(v));if(!as.some(a=>a.id==v))v='';
   const h=(v?'':'<option value="">Choose a client</option>')+as.map(a=>`<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')+'<option value="+new">Add a client…</option>';if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=v;kinds()}
-function kinds(){$('kind').hidden=world()=='personal'||$('area').value=='personal';$('e-kl').hidden=$('e-area').value=='personal'}
-let areaFor=null;const newFrom=(sel,back)=>{fill(sel,back,sel.id=='area');openArea(null);areaFor=sel};
-let wantArea=pref.get('area','');
+function kinds(){$('e-kl').hidden=$('e-area').value=='personal'}
+let areaFor=null;const newFrom=(sel,back)=>{fill(sel,back);openArea(null);areaFor=sel};
 /* events: one document each; a yearly one is worked out for whichever year is shown */
 let events=[],E,evOpen=false,evEdit=null,pastOpen=false,month=plus(0).slice(0,7),evView=pref.get('evv','list'),evWho=pref.get('evw','all');
 const add=(d,k)=>{const x=local(d);x.setDate(x.getDate()+k);return ymd(x)},apart=(a,b)=>Math.round((local(b)-local(a))/864e5),isDay=d=>/^\d{4}-\d\d-\d\d$/.test(d||'');
@@ -184,9 +179,9 @@ function draw(){
   const k=document.activeElement?.dataset?.k;
   if(focus&&gotA&&!areas().some(a=>a.id==focus)){focus=null;history.replaceState(null,'','#all')}
   $('overview').hidden=!!focus;$('hero').hidden=!focus;$('map').hidden=$('tasks').hidden=evOpen;$('events').hidden=!evOpen;focus?drawHero():drawMap();if(evOpen)drawEvents();else if(!focus)drawNext();if($('vd').open)fillEv();
-  const me=world()=='personal';$('area').hidden=me;$('fk').hidden=me||isKind(focus);const gp=pref.get('group','urgency');for(const k of['area','kind'])$('group').querySelector(`[value=${k}]`).hidden=me;$('group').value=me&&/area|kind/.test(gp)?'urgency':gp;$('title').placeholder=me?'Add a personal task':'Add a task';fill($('area'),wantArea,1);fill($('e-area'));drawList();hint();
+  const me=world()=='personal';$('fk').hidden=me||isKind(focus);const gp=pref.get('group','urgency');for(const k of['area','kind'])$('group').querySelector(`[value=${k}]`).hidden=me;$('group').value=me&&/area|kind/.test(gp)?'urgency':gp;fill($('e-area'));drawList();
   if(k)[...document.querySelectorAll('[data-k]')].find(e=>e.dataset.k==k)?.focus({preventScroll:true})}
-function route(){const m=/^#focus-(.+)$/.exec(location.hash),was=focus;focus=m?m[1]:null;evOpen=location.hash=='#events';if(focus!=was){pin=null;skipped=[];wantArea=focus&&!isKind(focus)?focus:pref.get('area','');$('kind').value=isKind(focus)?focus:pref.get('kind','bizdev')}draw()}
+function route(){const m=/^#focus-(.+)$/.exec(location.hash),was=focus;focus=m?m[1]:null;evOpen=location.hash=='#events';if(focus!=was){pin=null;skipped=[]}draw()}
 const goTo=id=>{location.hash=id=='events'?id:id?'focus-'+id:'all';scrollTo(0,0)};
 
 /* actions */
@@ -217,18 +212,19 @@ function hear(text){
 const BDISH=/\b(proposals?|pitch|tender|rfp|rfi|rfq|bid|intro(?:duction)?|leads?|prospects?|quote|coffee|lunch|dinner|meet|catch ?up|follow ?up|renewal|upsell|network)\b/i;
 let hand={},kFresh='';
 function quick(){const t=$('k-text').value,p=hear(t),w=world(),ctx=focus&&!isKind(focus)?focus:w=='personal'?'personal':'';kFresh=p.fresh||'';
-  const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h='<option value="">To sort</option>'+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option>`,sel=$('k-area');
+  const a=hand.area??(p.fresh?'+fresh':p.area||ctx),h='<option value="">To sort</option>'+(p.fresh?`<option value="+fresh">New: ${esc(p.fresh)}</option>`:'')+clients().map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('')+`<option value="personal">${esc(area('personal').name)}</option><option value="+new">Add a client…</option>`,sel=$('k-area');
   if(sel._h!=h){sel.innerHTML=h;sel._h=h}sel.value=a;if(sel.selectedIndex<0)sel.value='';
   $('k-kind').hidden=sel.value=='personal';$('k-kind').value=hand.kind??(p.kind||(isKind(focus)?focus:sel.value&&sel.value!='personal'?BDISH.test(p.title)?'bizdev':pref.get('kind','bizdev'):''));
   $('k-urg').value=hand.urg??(p.urgency||'soon');$('k-due').value=hand.due??p.due;
   $('k-as').textContent=!p.title?'Say who, when and if it’s urgent, or just the thought.':p.title!=t.trim()?'Saves as: '+p.title:sel.value?'':'No client spotted, so it will wait in To sort.';return p}
 function openQuick(){hand={};$('k-text').value=pref.get('draft','');quick();$('qd').showModal();$('k-text').focus()}
 function keepQuick(more){const p=quick();if(!p.title){$('k-text').focus();return}
+  if(!ready||!gotA){$('k-as').textContent='Still connecting to your saved list. Try again in a moment.';return}
   let a=$('k-area').value;const k=$('k-kind').value;if(a=='+fresh')a=addArea(kFresh,null,0);const id=newId('t'),text=$('k-text').value;
   save(T,id,'set',{title:p.title,area:a,kind:a=='personal'?'':k||(a?'bizdev':''),urgency:$('k-urg').value,due:$('k-due').value,notes:'',done:0,created:Date.now()}).then(ok=>{if(!ok){pref.set('draft',text);return}say(a?'Added to '+area(a).name:'Added to sort later',()=>save(T,id,'delete'))});
   pref.set('draft','');hand={};$('k-text').value='';if(more){quick();$('k-text').focus()}else $('qd').close()}
 $('plus').onclick=openQuick;$('k-text').oninput=()=>{pref.set('draft',$('k-text').value);quick()};
-for(const[i,k]of[['k-area','area'],['k-kind','kind'],['k-urg','urg'],['k-due','due']])$(i).onchange=()=>{hand[k]=$(i).value;quick()};
+for(const[i,k]of[['k-area','area'],['k-kind','kind'],['k-urg','urg'],['k-due','due']])$(i).onchange=()=>{const v=$(i).value;if(v=='+new'){quick();openArea(null);areaFor=$('k-area');return}hand[k]=v;if(k=='kind'&&v&&!isKind(focus))pref.set('kind',v);quick()};
 $('qf').onsubmit=e=>{e.preventDefault();keepQuick()};$('k-more').onclick=()=>keepQuick(true);$('k-no').onclick=()=>{pref.set('draft','');$('qd').close()};
 
 /* urgency menu */
@@ -268,13 +264,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('button,[data-dot
   else if('x'in d)b.closest('dialog').close()});
 $('toast').lastElementChild.onclick=()=>{const u=undo;$('toast').hidden=true;u?.()};
 $('more').onclick=()=>{showDone=!showDone;drawList()};
-$('add').onsubmit=e=>{e.preventDefault();const p=parse($('title').value);if(!p.title){$('title').focus();return}
-  if(!ready||!gotA){say('Still connecting to your saved list. Try again in a moment.');return}
-  if(!p.fresh&&!p.area){say(world()=='personal'?'Work needs a client. Add one with #name.':'Choose a client first, or type #name.');if(world()!='personal')$('area').focus();return}
-  const text=$('title').value,id=p.fresh?addArea(p.fresh,null,0):p.area;
-  save(T,newId('t'),'set',{title:p.title,area:id,kind:id=='personal'?'':p.kind,urgency:p.urgency,due:p.due||'',notes:'',done:0,created:Date.now()}).then(ok=>{if(!ok&&!$('title').value)$('title').value=text;else if(ok&&(focus?!has(focus,{area:id,kind:id=='personal'?'':p.kind}):!inLens({area:id})))say('Added to '+area(id).name+(id=='personal'?'':', '+area(p.kind).name.toLowerCase()))});
-  $('title').value='';$('due').value='';$('urg').value='soon';hint();$('title').focus()};
-$('title').oninput=hint;$('area').onchange=()=>{if($('area').value=='+new')return newFrom($('area'),wantArea);wantArea=$('area').value;if(!focus)pref.set('area',wantArea);fill($('area'),wantArea,1);hint()};$('urg').onchange=$('due').onchange=hint;
 $('group').onchange=()=>{pref.set('group',$('group').value);drawList()};
 $('tf').onsubmit=e=>{e.preventDefault();const title=$('e-title').value.trim();if(!title)return;
   save(T,editing,'update',{title,area:$('e-area').value,kind:$('e-area').value=='personal'?'':$('e-kind').value,urgency:$('e-urg').value,due:$('e-due').value,notes:$('e-notes').value.trim()}).then(ok=>ok&&$('td').close())};
@@ -292,13 +281,13 @@ const areaErr=m=>{$('a-err').textContent=m;$('a-err').hidden=false};
 $('af').onsubmit=e=>{e.preventDefault();const name=$('a-name').value.trim(),goal=Math.min(10,Math.max(0,Math.round(+$('a-goal').value||0))),color=+document.querySelector('[name=col]:checked').value;
   if(!name)return;if(!ready||!gotA)return areaErr('Still connecting to your saved list. Try again in a moment.');
   if(areas().some(a=>a.id!=areaEdit&&slug(a.name)==slug(name)))return areaErr('You already have one with that name.');
-  if(areaEdit)save(A,areaEdit,'set',{name,color,goal,created:area(areaEdit).created,archived:false});else{const id=addArea(name,color,goal);if(areaFor==$('area')){wantArea=id;if(!focus)pref.set('area',id)}else if(areaFor)areaFor.id=='v-area'?fillEv(id):fill(areaFor,id);draw()}$('ad').close()};
+  if(areaEdit)save(A,areaEdit,'set',{name,color,goal,created:area(areaEdit).created,archived:false});else{const id=addArea(name,color,goal);if(areaFor==$('k-area')){hand.area=id;quick()}else if(areaFor)areaFor.id=='v-area'?fillEv(id):fill(areaFor,id);draw()}$('ad').close()};
 $('a-del').onclick=()=>{const c=open(areaEdit).length,a=area(areaEdit);if(c)return areaErr(`${n(c,'open task')} still here. Finish, move or delete ${c==1?'it':'them'} first.`);
   $('ad').close();const{id,...r}=a;save(A,id,'set',{...r,archived:true}).then(ok=>ok&&say(a.name+' removed',()=>save(A,id,'set',r)))};
 addEventListener('keydown',e=>{if((e.key=='Enter'||e.key==' ')&&e.target.closest?.('svg [data-k]')){e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));return}if(document.querySelector('dialog[open]')||e.metaKey||e.ctrlKey||e.altKey)return;const typing=/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
   if(e.key=='Escape'){if(typing)e.target.blur();else if(focus)goTo()}else if(evOpen){if(!typing&&e.key=='n'){e.preventDefault();openEv(null)}}else if(!typing&&e.key=='n'){e.preventDefault();openQuick()}});
 addEventListener('hashchange',route);
-$('kind').onchange=()=>{if(!isKind(focus))pref.set('kind',$('kind').value);hint()};$('fk').onchange=drawList;$('kind').value=pref.get('kind','bizdev');
+$('fk').onchange=drawList;
 let day=plus(0);
 setInterval(()=>{if(timer.end&&secs()==0){timer={left:1500,end:0};pref.set('timer',timer);say('25 minutes done. Take a break.');draw()}else if(timer.end&&$('clock'))$('clock').textContent=clock();if(day!=plus(0)){day=plus(0);tasks=tasks.map(urgentToday);draw()}},1000);
 
